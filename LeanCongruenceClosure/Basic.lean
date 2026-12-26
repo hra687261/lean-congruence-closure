@@ -47,44 +47,41 @@ def empty : CC where
   table := ∅
 
 /-- Adds a constant, alone in its class. Returns the new node, which is `cc.size`. -/
-def addConst : CC → CC × Nat
-  | { uf, fn, arg, redundant, uses, table } =>
-    let (uf, node) := uf.push
-    ({ uf, table
-       fn := fn.push node
-       arg := arg.push node
-       redundant := redundant.push false
-       uses := uses.push [] }, node)
+def addConst (cc : CC) : CC × Nat :=
+  let (uf, node) := cc.uf.push
+  ({ cc with
+     uf
+     fn := cc.fn.push node
+     arg := cc.arg.push node
+     redundant := cc.redundant.push false
+     uses := cc.uses.push [] }, node)
 
 /-- Returns a node equal to the application of `f` to `a`, which must be nodes already. It's an
 existing application if one is congruent to it, and otherwise a new node, alone in its class. -/
-def addApp : CC → Nat → Nat → CC × Nat
-  | { uf, fn, arg, redundant, uses, table }, f, a =>
-    let (uf, rep₁) := uf.find! f
+def addApp (cc : CC) (f a : Nat) : CC × Nat :=
+  let (uf, rep₁) := cc.uf.find! f
     let (uf, rep₂) := uf.find! a
     let k := key rep₁ rep₂
-    match table[k]? with
-    | some node => ({ uf, fn, arg, redundant, uses, table }, node)
+  match cc.table[k]? with
+  | some node => ({ cc with uf }, node)
     | none =>
       let (uf, node) := uf.push
       ({ uf
-         fn := fn.push f
-         arg := arg.push a
-         redundant := redundant.push false
-         uses := ((uses.modify rep₁ (node :: ·)).modify rep₂ (node :: ·)).push []
-         table := table.insert k node }, node)
+       fn := cc.fn.push f
+       arg := cc.arg.push a
+       redundant := cc.redundant.push false
+       uses := ((cc.uses.modify rep₁ (node :: ·)).modify rep₂ (node :: ·)).push []
+       table := cc.table.insert k node }, node)
 
 /-- Returns the representative of the class of `i`. -/
-def find : CC → Nat → CC × Nat
-  | { uf, fn, arg, redundant, uses, table }, i =>
-    let (uf, rep) := uf.find! i
-    ({ uf, fn, arg, redundant, uses, table }, rep)
+def find (cc : CC) (i : Nat) : CC × Nat :=
+  let (uf, rep) := cc.uf.find! i
+  ({ cc with uf }, rep)
 
 /-- Whether `i` and `j` are in the same class. -/
-def same : CC → Nat → Nat → CC × Bool
-  | { uf, fn, arg, redundant, uses, table }, i, j =>
-    let (uf, eq) := uf.same! i j
-    ({ uf, fn, arg, redundant, uses, table }, eq)
+def same (cc : CC) (i j : Nat) : CC × Bool :=
+  let (uf, eq) := cc.uf.same! i j
+  ({ cc with uf }, eq)
 
 end CC
 
