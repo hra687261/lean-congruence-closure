@@ -64,9 +64,9 @@ def addApp (cc : CC) (f a : Nat) : CC × Nat :=
   let k := key fnRep argRep
   match cc.table[k]? with
   | some app => ({ cc with uf }, app)
-    | none =>
+  | none =>
     let (uf, app) := uf.push
-      ({ uf
+    ({ uf
        fn := cc.fn.push f
        arg := cc.arg.push a
        redundant := cc.redundant.push false
@@ -77,6 +77,55 @@ def addApp (cc : CC) (f a : Nat) : CC × Nat :=
 def find (cc : CC) (i : Nat) : CC × Nat :=
   let (uf, rep) := cc.uf.find! i
   ({ cc with uf }, rep)
+
+/-- Rechecks the applications `todo`, whose keys may have changed because their class now has the
+    representative `new`. Adds to `pending` the pairs of applications deduced to be congruent. -/
+def recheck (new : Nat) (todo : List Nat) (cc : CC) (pending : List (Nat × Nat)) :
+    CC × List (Nat × Nat) :=
+  match todo with
+  | [] => (cc, pending)
+  | app :: todo =>
+    if cc.redundant[app]! then recheck new todo cc pending
+    else
+      let (uf, fnRep) := cc.uf.find! cc.fn[app]!
+      let (uf, argRep) := uf.find! cc.arg[app]!
+      let k := key fnRep argRep
+      -- the application with this key, or `app` itself if there is none
+      let other := cc.table.getD k app
+      if other = app then
+        -- `app` is added twice if its function and argument are in the same class, as in `f f`.
+        -- It's harmless, and it can't really happen since such terms aren't well typed.
+        let table := cc.table.insert k app
+        let uses := cc.uses.modify new (app :: ·)
+        recheck new todo { cc with uf, table, uses } pending
+      else
+        let redundant := cc.redundant.set! app true
+        recheck new todo { cc with uf, redundant } ((app, other) :: pending)
+
+/-- Merges the classes of each pair in `pending`, and of the applications that become congruent. -/
+partial def propagate (pending : List (Nat × Nat)) (cc : CC) : CC :=
+  match pending with
+  | [] => cc
+  | (i, j) :: pending =>
+    let (cc, rep₁) := cc.find i
+    let (cc, rep₂) := cc.find j
+    if rep₁ = rep₂ then propagate pending cc
+    else
+      let (uf, _) := cc.uf.union! rep₁ rep₂
+      -- union-find chooses which of the two stays the representative
+      let (uf, new) := uf.find! rep₁
+      let old := if new = rep₁ then rep₂ else rep₁
+      let todo := cc.uses[old]!
+      let uses := cc.uses.set! old []
+      let (cc, pending) := recheck new todo { cc with uf, uses } pending
+      propagate pending cc
+
+/-- Merges the classes of `i` and `j`, and of the applications that become congruent.
+    Returns `true` iff `i` and `j` were in different classes. -/
+def merge (cc : CC) (i j : Nat) : CC × Bool :=
+  let numClasses := cc.uf.numClasses
+  let cc := propagate [(i, j)] cc
+  (cc, cc.uf.numClasses != numClasses)
 
 /-- Whether `i` and `j` are in the same class. -/
 def same (cc : CC) (i j : Nat) : CC × Bool :=
