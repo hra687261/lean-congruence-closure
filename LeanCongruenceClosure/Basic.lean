@@ -132,6 +132,10 @@ def same (cc : CC) (i j : Nat) : CC × Bool :=
   let (uf, eq) := cc.uf.same! i j
   ({ cc with uf }, eq)
 
+/-- The classes, as lists of nodes, for display. -/
+def classes (cc : CC) : List (List Nat) :=
+  cc.uf.classes
+
 end CC
 
 end LeanCongruenceClosure
