@@ -29,8 +29,8 @@ structure CC where
   table : Std.HashMap Nat Nat
 
 /-- Encodes two numbers as one. Different pairs have different keys. -/
-@[inline] def key (a b : Nat) : Nat :=
-  if a < b then b * b + a else a * a + a + b
+@[inline] def key (f a : Nat) : Nat :=
+  if f < a then a * a + f else f * f + f + a
 
 namespace CC
 
@@ -59,19 +59,19 @@ def addConst (cc : CC) : CC × Nat :=
 /-- Returns a node equal to the application of `f` to `a`, which must be nodes already. It's an
 existing application if one is congruent to it, and otherwise a new node, alone in its class. -/
 def addApp (cc : CC) (f a : Nat) : CC × Nat :=
-  let (uf, rep₁) := cc.uf.find! f
-    let (uf, rep₂) := uf.find! a
-    let k := key rep₁ rep₂
+  let (uf, fnRep) := cc.uf.find! f
+  let (uf, argRep) := uf.find! a
+  let k := key fnRep argRep
   match cc.table[k]? with
-  | some node => ({ cc with uf }, node)
+  | some app => ({ cc with uf }, app)
     | none =>
-      let (uf, node) := uf.push
+    let (uf, app) := uf.push
       ({ uf
        fn := cc.fn.push f
        arg := cc.arg.push a
        redundant := cc.redundant.push false
-       uses := ((cc.uses.modify rep₁ (node :: ·)).modify rep₂ (node :: ·)).push []
-       table := cc.table.insert k node }, node)
+       uses := ((cc.uses.modify fnRep (app :: ·)).modify argRep (app :: ·)).push []
+       table := cc.table.insert k app }, app)
 
 /-- Returns the representative of the class of `i`. -/
 def find (cc : CC) (i : Nat) : CC × Nat :=
