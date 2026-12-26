@@ -1,0 +1,5 @@
+import LeanUnionFind
+
+namespace LeanCongruenceClosure
+
+end LeanCongruenceClosure

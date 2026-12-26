@@ -1,0 +1,16 @@
+name = "LeanCongruenceClosure"
+version = "0.1.0"
+description = "A verified congruence closure data structure"
+keywords = ["data-structures", "congruence-closure", "verification"]
+defaultTargets = ["LeanCongruenceClosure"]
+
+[leanOptions]
+autoImplicit = false
+
+[[require]]
+name = "LeanUnionFind"
+git = "https://github.com/hra687261/lean-union-find"
+rev = "f1c6b068f426b61f6da32491500a2966baea661d"
+
+[[lean_lib]]
+name = "LeanCongruenceClosure"
