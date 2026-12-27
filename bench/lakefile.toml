@@ -1,0 +1,14 @@
+# Kept separate so that users of the library don't build it.
+name = "LeanCongruenceClosureBench"
+version = "0.1.0"
+
+[[require]]
+name = "LeanCongruenceClosure"
+path = ".."
+
+[[lean_lib]]
+name = "LeanCongruenceClosureBench"
+
+[[lean_exe]]
+name = "bench"
+root = "LeanCongruenceClosureBench.Main"
