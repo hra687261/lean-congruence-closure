@@ -92,9 +92,7 @@ def recheck (new : Nat) (todo : List Nat) (cc : CC) (pending : List (Nat × Nat)
   | app :: todo =>
     if cc.index.redundant[app]! then recheck new todo cc pending
     else
-      let (uf, fnRep) := cc.uf.find! cc.fn[app]!
-      let (uf, argRep) := uf.find! cc.arg[app]!
-      let k := key fnRep argRep
+      let k := key (cc.uf.rep cc.fn[app]!) (cc.uf.rep cc.arg[app]!)
       -- the application with this key, or `app` itself if there is none
       let other := cc.index.table.getD k app
       if other = app then
@@ -102,10 +100,10 @@ def recheck (new : Nat) (todo : List Nat) (cc : CC) (pending : List (Nat × Nat)
         -- It's harmless, and it can't really happen since such terms aren't well typed.
         let table := cc.index.table.insert k app
         let uses := cc.index.uses.modify new (app :: ·)
-        recheck new todo { cc with uf, index := { cc.index with table, uses } } pending
+        recheck new todo { cc with index := { cc.index with table, uses } } pending
       else
         let redundant := cc.index.redundant.set! app true
-        recheck new todo { cc with uf, index := { cc.index with redundant } }
+        recheck new todo { cc with index := { cc.index with redundant } }
           ((app, other) :: pending)
 
 /-- Merges the classes of each pair in `pending`, and of the applications that become congruent. -/
@@ -113,13 +111,13 @@ partial def propagate (pending : List (Nat × Nat)) (cc : CC) : CC :=
   match pending with
   | [] => cc
   | (i, j) :: pending =>
-    let (cc, rep₁) := cc.find i
-    let (cc, rep₂) := cc.find j
+    let rep₁ := cc.uf.rep i
+    let rep₂ := cc.uf.rep j
     if rep₁ = rep₂ then propagate pending cc
     else
       let (uf, _) := cc.uf.union! rep₁ rep₂
       -- union-find chooses which of the two stays the representative
-      let (uf, new) := uf.find! rep₁
+      let new := uf.rep rep₁
       let old := if new = rep₁ then rep₂ else rep₁
       let todo := cc.index.uses[old]!
       let uses := cc.index.uses.set! old []
