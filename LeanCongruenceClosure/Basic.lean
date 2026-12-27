@@ -1,22 +1,8 @@
-import LeanUnionFind
-import Std.Data.HashMap
+import LeanCongruenceClosure.WF
 
 namespace LeanCongruenceClosure
 
 open LeanUnionFind
-
-/-- What is needed to find congruent applications. -/
-structure Index where
-  /-- Whether to skip the application, because another one has the same key.
-  Example: once `a = b`, one of `f a` and `f b` is redundant (the one not containing the
-  representative). -/
-  redundant : Array Bool
-  /-- For each representative, the applications that use its class, as function or argument.
-  Example: `f a` is in `uses[f]` and `uses[a]`. Their keys change when the class is merged. -/
-  uses : Array (List Nat)
-  /-- Maps `key f a` to the application of `f` to `a`, where `f` and `a` are representatives.
-  Example: once `a = b`, with `a` the representative, looking up `f b` finds `f a`. -/
-  table : Std.HashMap Nat Nat
 
 /-- A congruence closure over the nodes `0`, ..., `cc.size - 1`. A node is a constant, or the
 application of a node to a node. Applications are curried, so `f a b` is `(f a) b`.
@@ -32,10 +18,6 @@ structure CC where
   arg : Array Nat
   /-- What is needed to find congruent applications. -/
   index : Index
-
-/-- Encodes two numbers as one. Different pairs have different keys. -/
-@[inline] def key (f a : Nat) : Nat :=
-  if f < a then a * a + f else f * f + f + a
 
 namespace CC
 
