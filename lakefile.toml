@@ -2,6 +2,9 @@ name = "LeanCongruenceClosure"
 version = "0.1.0"
 description = "A verified congruence closure data structure"
 keywords = ["data-structures", "congruence-closure", "verification"]
+homepage = "https://github.com/hra687261/lean-congruence-closure"
+license = "Apache-2.0"
+licenseFiles = ["LICENSE", "NOTICE"]
 defaultTargets = ["LeanCongruenceClosure", "Examples"]
 
 [leanOptions]
