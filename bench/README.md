@@ -1,0 +1,36 @@
+# `bench/`: benchmark
+
+A separate Lake package that compares this library with the original algorithm of Nieuwenhuis and Oliveras: an array
+of representatives, and the list of the nodes of each class.
+
+```sh
+taskset -c 2 lake exe bench 1000000 3   # bench [n] [rounds], defaults 10⁵ and 5
+```
+
+It also checks that both give the same answers, and the same as a brute-force closure on 200 small random inputs.
+
+| Workload | Merges |
+|---|---|
+| random | random nodes |
+| chain | `a = b`, with the chains `f (… (f a))` and `f (… (f b))` |
+| grid | the `x`, then the `f`, with all applications `f x` |
+| pairs | two classes of the same size at a time, for one `f` |
+| queries | as random, then mostly `same` |
+| `k` args | the arguments, for calls with `k` arguments |
+
+## Results
+
+Minimum times in ms on one core, to add the nodes + to merge and query. Generating the inputs isn't timed.
+
+- Merging is 1.3-3.7x faster than the original algorithm at n = 10⁵ and 10⁶, on all workloads but `queries`.
+- `queries` is a tie: the original algorithm only reads an array to answer `same`.
+- Adding nodes takes 0.4-1.2x the time.
+
+At n = 10⁶:
+
+| | random | chain | grid | pairs | queries | 1 arg | 2 args | 4 args | 8 args |
+|---|---|---|---|---|---|---|---|---|---|
+| this library | 347 + 376 | 652 + 377 | 301 + 522 | 338 + 385 | 490 + 1380 | 131 + 40 | 270 + 794 | 311 + 1250 | 326 + 1443 |
+| original | 473 + 743 | 527 + 503 | 625 + 1381 | 314 + 963 | 616 + 1369 | 322 + 108 | 442 + 1410 | 482 + 2064 | 489 + 2429 |
+
+Inputs are synthetic. Treat differences under about 15% as ties.

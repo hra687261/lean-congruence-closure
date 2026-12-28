@@ -1,4 +1,4 @@
-import LeanCongruenceClosureBench.Variants
+import LeanCongruenceClosureBench.Reference
 
 /-! The inputs. Nodes are named by their position: the constants first, then the calls. -/
 

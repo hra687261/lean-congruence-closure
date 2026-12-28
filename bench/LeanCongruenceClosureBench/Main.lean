@@ -1,6 +1,6 @@
 import LeanCongruenceClosureBench.Workloads
 
-/-! `lake exe bench [n] [rounds]` (defaults 10⁵ and 5). Prints the minimum times, and checks that all
+/-! `lake exe bench [n] [rounds]` (defaults 10⁵ and 5). Prints the minimum times, and checks that both
 implementations give the same answers, also compared with a brute-force closure on small inputs. -/
 
 open LeanUnionFind LeanCongruenceClosure
@@ -12,7 +12,7 @@ open LeanUnionFind LeanCongruenceClosure
   let s := w.consts.fold (init := (ops.empty, Array.emptyWithCapacity (w.consts + w.calls.size)))
     fun _ _ (s, ids) => let (s, n) := ops.const s; (s, ids.push n)
   w.calls.foldl (init := s) fun (s, ids) (f, args) =>
-    let (s, n) := ops.call s ids[f]! (args.map (ids[·]!))
+    let (s, n) := args.foldl (fun (s, f) a => ops.app s f ids[a]!) (s, ids[f]!)
     (s, ids.push n)
 
 @[specialize] def solve {σ} [ops : Ops σ] (w : Work) : σ × Array Nat → σ × List Bool
@@ -54,11 +54,7 @@ where
 
 def impls : Array (String × (Work → IO (Nat × Nat × List Bool))) := #[
   ("cc", time (ops := ccOps)),
-  ("reference", time (ops := Ref.ops)),
-  ("list mv", time (ops := listMoveOps)),
-  ("array mv", time (ops := arrayMoveOps)),
-  ("linked", time (ops := Linked.ops)),
-  ("n-ary", time (ops := Nary.ops))]
+  ("reference", time (ops := Ref.ops))]
 
 def cell (s : String) : String := "".pushn ' ' (12 - s.length) ++ s
 
