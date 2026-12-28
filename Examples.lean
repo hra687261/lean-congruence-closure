@@ -34,3 +34,13 @@ def cycle : CC × Bool :=
 #guard cycle.2
 -- `f`, and all the others
 #guard cycle.1.classes == [[0], [1, 2, 3, 4, 5, 6]]
+
+/-! The same with terms. -/
+
+def f : Term String → Term String := .app (.const "f")
+def a : Term String := .const "a"
+def b : Term String := .const "b"
+
+#guard entails [(a, b)] (f a) (f b)
+#guard entails [(f (f (f a)), a), (f (f (f (f (f a)))), a)] (f a) a
+#guard !entails [(f a, f b)] a b
