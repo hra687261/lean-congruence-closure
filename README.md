@@ -54,12 +54,14 @@ def example₁ : Bool :=
 | `CC.empty` | no nodes |
 | `cc.addConst` | the updated structure, and a new node, alone in its class |
 | `cc.addApp f a` | the updated structure, and a node equal to `f a`: an existing one if there is one, otherwise a new one |
+| `cc.addApps! f [a, b]` | the same for `f a b`, i.e. `(f a) b` |
 | `cc.merge i j` | the updated structure, and `true` if `i` and `j` were in different classes |
 | `cc.same i j` | the updated structure, and `true` if `i` and `j` are in the same class |
 | `cc.find i` | the updated structure, and the representative of `i` |
 | `cc.classes` | the classes, as lists |
 
-- **Several arguments:** apply them one at a time. `f a b` is `(f a) b`.
+- **Several arguments:** applications are curried: `f a b` is `(f a) b`, and `f a` has its own node. `addApps!` applies `f`
+  to its arguments one at a time.
 - **Range proofs:** nodes must be proved to be in range (`i < cc.size`). `addApp!`, `merge!`, `same!` and `find!` check
   it at run time instead, and panic if it's wrong.
 - **Types:** nodes have none. If your terms do, build and merge only well-typed ones.
@@ -86,6 +88,8 @@ The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean
 
 - **Flat hash table** instead of `Std.HashMap`. An unproved prototype, which also stored the lists of uses in arrays, was
   up to 1.6x faster at 10⁶ nodes, and no faster at 10⁵.
+- **N-ary applications:** store `f a b` as one node instead of currying it, as many SMT solvers do (e.g. Z3, Yices 2 and
+  OpenSMT).
 - **Explanations:** which merges imply that two nodes are equal.
 
 ## References

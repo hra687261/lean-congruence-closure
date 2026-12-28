@@ -151,6 +151,11 @@ def addApp! (cc : CC) (f a : Nat) : CC × Nat :=
   if h : f < cc.size ∧ a < cc.size then cc.addApp f a h.1 h.2
   else @panic _ ⟨(cc, f)⟩ "CC.addApp!: node out of range"
 
+/-- Applies `f` to `args`, one at a time with `addApp!`: `addApps! f [a, b]` returns a node equal to
+`(f a) b`. -/
+def addApps! (cc : CC) (f : Nat) (args : List Nat) : CC × Nat :=
+  args.foldl (fun (cc, f) a => cc.addApp! f a) (cc, f)
+
 /-- Like `find`, but panics if `i` is out of range, and returns `i`. -/
 def find! (cc : CC) (i : Nat) : CC × Nat :=
   if h : i < cc.size then cc.find i h
