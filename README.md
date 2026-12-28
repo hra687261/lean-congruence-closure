@@ -1,0 +1,99 @@
+# LeanCongruenceClosure
+
+A congruence closure data structure in Lean 4, proved correct.
+
+It keeps track of which terms are equal.
+It extends union-find, which handles equivalence relations (reflexivity, symmetry, transitivity), with one more axiom,
+congruence: if `f = g` and `a = b`, then `f a = g b`.
+
+It follows the paper *Fast Congruence Closure and Extensions* [[1]](#references), and is built on top of
+[LeanUnionFind](https://github.com/hra687261/lean-union-find).
+
+## Usage
+
+In your `lakefile.toml`:
+
+```toml
+[[require]]
+name = "LeanCongruenceClosure"
+git = "https://github.com/hra687261/lean-congruence-closure"
+rev = "main"
+```
+
+With terms, `entails` decides whether an equality follows from others:
+
+```lean
+import LeanCongruenceClosure
+open LeanCongruenceClosure
+
+def f : Term String → Term String := .app (.const "f")
+def a : Term String := .const "a"
+def b : Term String := .const "b"
+
+#eval entails [(a, b)] (f a) (f b)   -- true
+#eval entails [(f a, f b)] a b       -- false
+```
+
+With nodes, terms and equalities can be added in any order:
+
+```lean
+def example₁ : Bool :=
+  let (cc, f)  := CC.empty.addConst
+  let (cc, a)  := cc.addConst
+  let (cc, b)  := cc.addConst
+  let (cc, fa) := cc.addApp! f a
+  let (cc, fb) := cc.addApp! f b
+  let (cc, _)  := cc.merge! a b
+  (cc.same! fa fb).2
+
+#eval example₁   -- true
+```
+
+| Operation | Returns |
+|---|---|
+| `CC.empty` | no nodes |
+| `cc.addConst` | the updated structure, and a new node, alone in its class |
+| `cc.addApp f a` | the updated structure, and a node equal to `f a`: an existing one if there is one, otherwise a new one |
+| `cc.merge i j` | the updated structure, and `true` if `i` and `j` were in different classes |
+| `cc.same i j` | the updated structure, and `true` if `i` and `j` are in the same class |
+| `cc.find i` | the updated structure, and the representative of `i` |
+| `cc.classes` | the classes, as lists |
+
+- **Several arguments:** apply them one at a time. `f a b` is `(f a) b`.
+- **Range proofs:** nodes must be proved to be in range (`i < cc.size`). `addApp!`, `merge!`, `same!` and `find!` check
+  it at run time instead, and panic if it's wrong.
+- **Types:** nodes have none. If your terms do, build and merge only well-typed ones.
+- **Speed:** use only the returned structure after each operation. If the old one is still used later, the result is
+  correct, but Lean has to copy whole arrays instead of updating them in place.
+
+## What is proved
+
+- Every operation terminates and keeps the structure valid.
+- `merge i j` merges exactly what follows from the old classes and `i = j`, by equivalence and congruence.
+- `same` returns `true` exactly when `i` and `j` are in the same class.
+- `addApp f a` returns an application equal to `f a`. It changes no class, like `addConst`, `find` and `same`.
+- `entails eqs s t` returns `true` exactly when `s = t` holds in every model of `eqs`.
+
+The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean), and at the end of
+[Term.lean](LeanCongruenceClosure/Term.lean). Time complexity isn't proved, and neither is `classes`.
+
+## Performance
+
+[bench/](bench/) compares this library with the original algorithm, on synthetic inputs of 10⁵ and 10⁶ nodes. Merging is
+1.3-3.7x faster, and queries take about the same time.
+
+## TODO
+
+- **Flat hash table** instead of `Std.HashMap`. An unproved prototype, which also stored the lists of uses in arrays, was
+  up to 1.6x faster at 10⁶ nodes, and no faster at 10⁵.
+- **Explanations:** which merges imply that two nodes are equal.
+
+## References
+
+1. Robert Nieuwenhuis and Albert Oliveras. *Fast Congruence Closure and Extensions*. Information and Computation 205(4),
+   2007. [doi:10.1016/j.ic.2006.08.009](https://doi.org/10.1016/j.ic.2006.08.009),
+   [PDF](https://www.cs.upc.edu/~oliveras/IC.pdf)
+
+## License
+
+Apache 2.0, see [LICENSE](LICENSE).
