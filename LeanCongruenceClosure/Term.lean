@@ -3,7 +3,8 @@ import LeanCongruenceClosure.Lemmas
 
 /-! # Equalities between terms
 
-`entails eqs s t` decides whether `s = t` follows from the equalities `eqs`. -/
+`entails eqs s t` decides whether `s = t` follows from the equalities `eqs`. The main theorem is
+`entails_iff`: it does iff `s = t` holds in every model of `eqs`. -/
 
 namespace LeanCongruenceClosure
 
@@ -149,6 +150,27 @@ theorem Sound.extend (hs : Sound s m val) (hv : s.Valid) (v : M) {cc : CC}
         grind
       · grind
 
+/-- A model with one value per class, and `none` for the terms without a node. -/
+noncomputable def model (s : TermCC α) : Model α (Option Nat) where
+  const c := s.consts[c]?.map s.cc.uf.rep
+  app
+    | some x, some y => open Classical in
+      if h : ∃ f a n, s.cc.App f a n ∧ s.cc.uf.rep f = x ∧ s.cc.uf.rep a = y
+      then some (s.cc.uf.rep h.choose_spec.choose_spec.choose) else none
+    | _, _ => none
+
+theorem model_eval : ∀ {t : Term α} {n}, s.Denotes t n → s.model.eval t = some (s.cc.uf.rep n)
+  | .const c, n, ⟨m, h₁, h₂⟩ => by
+    simp only [Model.eval, model, h₁, Option.map_some]
+    exact congrArg some h₂
+  | .app f a, n, ⟨g, b, m, h₁, h₂, h₃, h₄⟩ => by
+    have h : ∃ f a n, s.cc.App f a n ∧ s.cc.uf.rep f = s.cc.uf.rep g ∧
+      s.cc.uf.rep a = s.cc.uf.rep b := ⟨g, b, m, h₁, rfl, rfl⟩
+    have ⟨h₅, h₆, h₇⟩ := h.choose_spec.choose_spec.choose_spec
+    simp only [Model.eval, model_eval h₂, model_eval h₃]
+    simp only [model, h, dite_true]
+    exact congrArg some ((CC.equiv_congr h₅ h₁ h₆ h₇).trans h₄)
+
 variable [LawfulBEq α] [LawfulHashable α]
 
 theorem add_spec {t : Term α} : ∀ {s : TermCC α}, s.Valid →
@@ -239,5 +261,58 @@ theorem merge_spec (hs : s.Valid) : MergeSpec s t u (s.merge t u) := by
   | congr app₁ app₂ _ _ ih₁ ih₂ => rw [h.app _ _ _ app₁, h.app _ _ _ app₂, ih₁, ih₂]
 
 end TermCC
+
+open TermCC
+
+/-- `entails eqs t u` returns `true` iff `t = u` holds in every model of `eqs`. -/
+theorem entails_iff [LawfulBEq α] [LawfulHashable α] {eqs : List (Term α × Term α)}
+    {t u : Term α} : entails eqs t u = true ↔
+      ∀ (M : Type) (m : Model α M), (∀ e ∈ eqs, m.eval e.1 = m.eval e.2) → m.eval t = m.eval u := by
+  -- the state after merging the equalities
+  have key : ∀ (eqs : List (Term α × Term α)) (s : TermCC α), s.Valid →
+      have s' := eqs.foldl (fun s (t, u) => s.merge t u) s
+      s'.Valid ∧ Le s s' ∧ (∀ e ∈ eqs, ∃ n, s'.Denotes e.1 n ∧ s'.Denotes e.2 n) ∧
+      ∀ {M : Type} (m : Model α M) val, (∀ e ∈ eqs, m.eval e.1 = m.eval e.2) → Sound s m val →
+        ∃ val, Sound s' m val := by
+    intro eqs
+    induction eqs with
+    | nil => exact fun s hs => ⟨hs, .refl, by simp, fun _ val _ h => ⟨val, h⟩⟩
+    | cons e eqs ih =>
+      intro s hs
+      have h := merge_spec (t := e.1) (u := e.2) hs
+      have ⟨h₁, h₂, h₃, h₄⟩ := ih _ h.valid
+      refine ⟨h₁, h.le.trans h₂, ?_, fun m val he h' => ?_⟩
+      · intro e' he
+        rcases List.mem_cons.1 he with rfl | he
+        · have ⟨n, h₅, h₆⟩ := h.denotes
+          exact ⟨n, h₅.mono h₂, h₆.mono h₂⟩
+        · exact h₃ e' he
+      · have ⟨val, h'⟩ := h.sound m val (he e (by simp)) h'
+        exact h₄ m val (fun e he' => he e (by simp [he'])) h'
+  have ⟨h₁, _, h₂, h₃⟩ := key eqs {} (by simp [Valid])
+  simp only [entails]
+  generalize eqs.foldl _ _ = s at *
+  have ht := add_spec (t := t) h₁
+  have hu := add_spec (t := u) ht.valid
+  generalize s.add t = r₁ at ht hu ⊢
+  obtain ⟨s₁, i⟩ := r₁
+  generalize s₁.add u = r₂ at hu ⊢
+  obtain ⟨s₂, j⟩ := r₂
+  have hi : i < s₂.cc.size := Nat.lt_of_lt_of_le ht.lt hu.le.size
+  have ht' := ht.denotes.mono hu.le
+  simp only [CC.same!_eq hi hu.lt, CC.same_snd hi hu.lt]
+  constructor
+  · intro h M m he
+    have ⟨_, h₄⟩ := h₃ m (fun _ => m.eval t) he ⟨by simp, by simp [CC.App, App, CC.empty], by simp⟩
+    have ⟨_, h₄⟩ := ht.sound m _ h₄
+    have ⟨val, h₄⟩ := hu.sound m _ h₄
+    rw [← h₄.eval ht', ← h₄.eval hu.denotes, h₄.equiv _ _ h]
+  · intro h
+    have := h _ s₂.model fun e he => by
+      have ⟨n, h₄, h₅⟩ := h₂ e he
+      have le := ht.le.trans hu.le
+      rw [model_eval (h₄.mono le), model_eval (h₅.mono le)]
+    rw [model_eval ht', model_eval hu.denotes] at this
+    exact Option.some.inj this
 
 end LeanCongruenceClosure
