@@ -1,4 +1,5 @@
 import LeanCongruenceClosure.Basic
+import LeanCongruenceClosure.Lemmas
 
 /-! # Equalities between terms
 
@@ -10,6 +11,16 @@ namespace LeanCongruenceClosure
 inductive Term (α : Type) where
   | const (c : α)
   | app (f a : Term α)
+
+/-- An interpretation of the constants and of application in the type `M`. -/
+structure Model (α M : Type) where
+  const : α → M
+  app : M → M → M
+
+/-- The value of a term. -/
+def Model.eval {α M : Type} (m : Model α M) : Term α → M
+  | .const c => m.const c
+  | .app f a => m.app (m.eval f) (m.eval a)
 
 /-- A congruence closure, and the node of each constant. -/
 structure TermCC (α : Type) [BEq α] [Hashable α] where
@@ -48,5 +59,185 @@ def entails (eqs : List (Term α × Term α)) (t u : Term α) : Bool :=
   let (s, i) := s.add t
   let (s, j) := s.add u
   (s.cc.same! i j).2
+
+/-! ## Proof -/
+
+namespace TermCC
+
+/-- Node `n` is equivalent to the term `t`. -/
+def Denotes (s : TermCC α) : Term α → Nat → Prop
+  | .const c, n => ∃ m, s.consts[c]? = some m ∧ s.cc.Equiv m n
+  | .app f a, n => ∃ g b m, s.cc.App g b m ∧ s.Denotes f g ∧ s.Denotes a b ∧ s.cc.Equiv m n
+
+/-- Constants are nodes. -/
+def Valid (s : TermCC α) : Prop := ∀ (c : α) n, s.consts[c]? = some n → n < s.cc.size
+
+/-- `s'` knows everything that `s` does. -/
+structure Le (s s' : TermCC α) : Prop where
+  size : s.cc.size ≤ s'.cc.size
+  consts : ∀ (c : α) n, s.consts[c]? = some n → s'.consts[c]? = some n
+  app : ∀ f a n, s.cc.App f a n → s'.cc.App f a n
+  equiv : ∀ x y, s.cc.Equiv x y → s'.cc.Equiv x y
+
+/-- `val` gives to each node its value in the model `m`. -/
+structure Sound {M : Type} (s : TermCC α) (m : Model α M) (val : Nat → M) : Prop where
+  const : ∀ (c : α) n, s.consts[c]? = some n → val n = m.const c
+  app : ∀ f a n, s.cc.App f a n → val n = m.app (val f) (val a)
+  equiv : ∀ x y, s.cc.Equiv x y → val x = val y
+
+variable {s s' s'' : TermCC α} {t u : Term α} {n n' i j : Nat} {M : Type} {m : Model α M}
+  {val : Nat → M}
+
+theorem Le.refl : Le s s := ⟨Nat.le_refl _, by simp, by simp, by simp⟩
+
+theorem Le.trans (h : Le s s') (h' : Le s' s'') : Le s s'' :=
+  ⟨Nat.le_trans h.size h'.size, fun _ _ h₁ => h'.consts _ _ (h.consts _ _ h₁),
+    fun _ _ _ h₁ => h'.app _ _ _ (h.app _ _ _ h₁), fun _ _ h₁ => h'.equiv _ _ (h.equiv _ _ h₁)⟩
+
+theorem Denotes.mono (h : Le s s') : ∀ {t n}, s.Denotes t n → s'.Denotes t n
+  | .const _, _, ⟨m, h₁, h₂⟩ => ⟨m, h.consts _ _ h₁, h.equiv _ _ h₂⟩
+  | .app _ _, _, ⟨g, b, m, h₁, h₂, h₃, h₄⟩ =>
+    ⟨g, b, m, h.app _ _ _ h₁, h₂.mono h, h₃.mono h, h.equiv _ _ h₄⟩
+
+theorem Denotes.equiv (h : s.Denotes t n) (h' : s.cc.Equiv n n') : s.Denotes t n' := by
+  cases t with
+  | const => have ⟨m, h₁, h₂⟩ := h; exact ⟨m, h₁, h₂.trans h'⟩
+  | app => have ⟨g, b, m, h₁, h₂, h₃, h₄⟩ := h; exact ⟨g, b, m, h₁, h₂, h₃, h₄.trans h'⟩
+
+/-- The value of a node is the value of its term. -/
+theorem Sound.eval (hs : Sound s m val) : ∀ {t n}, s.Denotes t n → val n = m.eval t
+  | .const _, _, ⟨_, h₁, h₂⟩ => (hs.equiv _ _ h₂).symm.trans (hs.const _ _ h₁)
+  | .app _ _, _, ⟨_, _, _, h₁, h₂, h₃, h₄⟩ => by
+    rw [← hs.equiv _ _ h₄, hs.app _ _ _ h₁, hs.eval h₂, hs.eval h₃, Model.eval]
+
+/-- What `add` guarantees. -/
+structure AddSpec (s : TermCC α) (t : Term α) (s' : TermCC α) (n : Nat) : Prop where
+  valid : s'.Valid
+  lt : n < s'.cc.size
+  le : Le s s'
+  denotes : s'.Denotes t n
+  sound : ∀ {M : Type} (m : Model α M) val, Sound s m val → ∃ val, Sound s' m val
+
+/-- Gives the value `v` to a new node. -/
+theorem Sound.extend (hs : Sound s m val) (hv : s.Valid) (v : M) {cc : CC}
+    {consts : Std.HashMap α Nat}
+    (const : ∀ (c : α) n, consts[c]? = some n →
+      s.consts[c]? = some n ∨ n = s.cc.size ∧ v = m.const c)
+    (app : ∀ f a n, cc.App f a n → s.cc.App f a n ∨
+      n = s.cc.size ∧ f < n ∧ a < n ∧ v = m.app (val f) (val a))
+    (equiv : ∀ x y, cc.Equiv x y → s.cc.Equiv x y) :
+    ∃ val, Sound { cc, consts } m val := by
+  refine ⟨fun x => if x = s.cc.size then v else val x, ?_, ?_, ?_⟩
+  · intro c n h
+    have := hv c n
+    have := hs.const c n
+    grind
+  · intro f a n h
+    rcases app f a n h with h | ⟨rfl, h₁, h₂, h₃⟩
+    · have := CC.app_lt h
+      have := hs.app f a n h
+      grind
+    · grind
+  · intro x y h
+    have h := equiv x y h
+    have := hs.equiv x y h
+    by_cases hx : x = s.cc.size
+    · have := (CC.equiv_outside (by omega)).1 h
+      grind
+    · by_cases hy : y = s.cc.size
+      · have := (CC.equiv_outside (by omega)).1 h.symm
+        grind
+      · grind
+
+variable [LawfulBEq α] [LawfulHashable α]
+
+theorem add_spec {t : Term α} : ∀ {s : TermCC α}, s.Valid →
+    AddSpec s t (s.add t).1 (s.add t).2 := by
+  induction t with
+  | const c =>
+    intro s hs
+    simp only [add]
+    split
+    · rename_i n h
+      exact ⟨hs, hs c n h, .refl, ⟨n, h, rfl⟩, fun _ val h => ⟨val, h⟩⟩
+    · rename_i hc
+      refine ⟨?_, by grind, ⟨by grind, ?_, ?_, ?_⟩, ⟨_, by simp, rfl⟩, fun m val h => ?_⟩
+      · intro c' n
+        have := hs c' n
+        grind
+      · grind
+      · exact fun _ _ _ => CC.app_addConst.2
+      · exact fun _ _ => CC.equiv_addConst.2
+      · exact h.extend hs (m.const c) (by grind) (fun _ _ _ h => .inl (CC.app_addConst.1 h))
+          fun _ _ => CC.equiv_addConst.1
+  | app f a ihf iha =>
+    intro s hs
+    have h₁ := ihf hs
+    have h₂ := iha h₁.valid
+    simp only [add]
+    generalize s.add f = r₁ at h₁ h₂ ⊢
+    obtain ⟨s₁, i⟩ := r₁
+    generalize s₁.add a = r₂ at h₂ ⊢
+    obtain ⟨s₂, j⟩ := r₂
+    have hi : i < s₂.cc.size := Nat.lt_of_lt_of_le h₁.lt h₂.le.size
+    have hj := h₂.lt
+    simp only [CC.addApp!_eq hi hj]
+    have le : Le s₂ { s₂ with cc := (s₂.cc.addApp i j hi hj).1 } :=
+      ⟨by grind, by simp, fun _ _ _ h => (CC.app_addApp hi hj).2 (.inl h),
+        fun _ _ => (CC.equiv_addApp hi hj).2⟩
+    have ⟨g, b, app, hg, hb⟩ := CC.app_addApp_new hi hj
+    refine ⟨fun c n h => Nat.lt_of_lt_of_le (h₂.valid c n h) le.size, (CC.app_lt app).2.2,
+      h₁.le.trans (h₂.le.trans le), ⟨g, b, _, app, ?_, ?_, rfl⟩, fun m val h => ?_⟩
+    · exact ((h₁.denotes.mono h₂.le).equiv hg.symm).mono le
+    · exact (h₂.denotes.equiv hb.symm).mono le
+    · have ⟨_, h⟩ := h₁.sound m val h
+      have ⟨val, h⟩ := h₂.sound m _ h
+      refine h.extend h₂.valid (m.app (val i) (val j)) (fun _ _ => .inl) (fun f a n h => ?_)
+        fun _ _ => (CC.equiv_addApp hi hj).1
+      rcases (CC.app_addApp hi hj).1 h with h | ⟨rfl, _, rfl, rfl⟩
+      · exact .inl h
+      · exact .inr ⟨rfl, hi, hj, rfl⟩
+
+/-- What `merge` guarantees. -/
+structure MergeSpec (s : TermCC α) (t u : Term α) (s' : TermCC α) : Prop where
+  valid : s'.Valid
+  le : Le s s'
+  denotes : ∃ n, s'.Denotes t n ∧ s'.Denotes u n
+  sound : ∀ {M : Type} (m : Model α M) val, m.eval t = m.eval u → Sound s m val →
+    ∃ val, Sound s' m val
+
+theorem merge_spec (hs : s.Valid) : MergeSpec s t u (s.merge t u) := by
+  have h₁ := add_spec (t := t) hs
+  have h₂ := add_spec (t := u) h₁.valid
+  simp only [merge]
+  generalize s.add t = r₁ at h₁ h₂ ⊢
+  obtain ⟨s₁, i⟩ := r₁
+  generalize s₁.add u = r₂ at h₂ ⊢
+  obtain ⟨s₂, j⟩ := r₂
+  have hi : i < s₂.cc.size := Nat.lt_of_lt_of_le h₁.lt h₂.le.size
+  have hj := h₂.lt
+  have ht := h₁.denotes.mono h₂.le
+  simp only [CC.merge!_eq hi hj]
+  have le : Le s₂ { s₂ with cc := (s₂.cc.merge i j hi hj).1 } :=
+    ⟨by grind, by simp, fun _ _ _ => (CC.app_merge hi hj).2,
+      fun _ _ h => (CC.equiv_merge hi hj).2 (.rel (.inl h))⟩
+  refine ⟨fun c n h => Nat.lt_of_lt_of_le (h₂.valid c n h) le.size, h₁.le.trans (h₂.le.trans le),
+    ⟨j, (ht.mono le).equiv ((CC.equiv_merge hi hj).2 (.rel (.inr ⟨rfl, rfl⟩))),
+      h₂.denotes.mono le⟩, fun m val heq h => ?_⟩
+  have ⟨_, h⟩ := h₁.sound m val h
+  have ⟨val, h⟩ := h₂.sound m _ h
+  refine ⟨val, h.const, fun f a n h' => h.app f a n ((CC.app_merge hi hj).1 h'), fun x y h' => ?_⟩
+  replace h' := (CC.equiv_merge hi hj).1 h'
+  induction h' with
+  | rel h' =>
+    rcases h' with h' | ⟨rfl, rfl⟩
+    · exact h.equiv _ _ h'
+    · rw [h.eval ht, h.eval h₂.denotes, heq]
+  | refl => rfl
+  | symm _ ih => exact ih.symm
+  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+  | congr app₁ app₂ _ _ ih₁ ih₂ => rw [h.app _ _ _ app₁, h.app _ _ _ app₂, ih₁, ih₂]
+
+end TermCC
 
 end LeanCongruenceClosure
