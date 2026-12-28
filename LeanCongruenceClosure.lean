@@ -1,1 +1,3 @@
 import LeanCongruenceClosure.Basic
+import LeanCongruenceClosure.Lemmas
+import LeanCongruenceClosure.WF
