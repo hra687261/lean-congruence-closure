@@ -68,6 +68,27 @@ def addApp (cc : CC) (f a : Nat) (hf : f < cc.size := by cc_range)
            table := cc.index.table.insert k app }
        wf := cc.wf.addApp hf ha h }, app)
 
+/-- `addApp` returns a node, and removes none. -/
+theorem addApp_lt (cc : CC) (f a : Nat) (hf : f < cc.size) (ha : a < cc.size) :
+    (cc.addApp f a).2 < (cc.addApp f a).1.size ∧ cc.size ≤ (cc.addApp f a).1.size := by
+  fun_cases addApp cc f a hf ha with
+  | case1 _ _ _ n h =>
+    have ⟨_, _, _, h, _⟩ := cc.wf.table_app _ _ _ h
+    exact ⟨Nat.lt_of_lt_of_eq h.lt cc.wf.fn_size, Nat.le_refl _⟩
+  | case2 => grind [UF.push_size]
+
+/-- Applies `f` to `args`, one at a time: `addApps f [a, b]` returns a node equal to `(f a) b`. -/
+def addApps (cc : CC) (f : Nat) (args : List Nat) (hf : f < cc.size := by cc_range)
+    (hargs : ∀ a ∈ args, a < cc.size := by cc_range) : CC × Nat :=
+  match args, hargs with
+  | [], _ => (cc, f)
+  | a :: args, hargs =>
+    have ha := hargs a (.head _)
+    match h : cc.addApp f a with
+    | (cc', fa) =>
+      have := cc.addApp_lt f a hf ha
+      cc'.addApps fa args (by grind) (by grind)
+
 /-- Returns the representative of the class of `i`. -/
 def find (cc : CC) (i : Nat) (hi : i < cc.size := by cc_range) : CC × Nat :=
   match h : cc.uf.find i hi with
@@ -151,10 +172,10 @@ def addApp! (cc : CC) (f a : Nat) : CC × Nat :=
   if h : f < cc.size ∧ a < cc.size then cc.addApp f a h.1 h.2
   else @panic _ ⟨(cc, f)⟩ "CC.addApp!: node out of range"
 
-/-- Applies `f` to `args`, one at a time with `addApp!`: `addApps! f [a, b]` returns a node equal to
-`(f a) b`. -/
+/-- Like `addApps`, but panics if `f` or one of `args` is out of range, and returns `f`. -/
 def addApps! (cc : CC) (f : Nat) (args : List Nat) : CC × Nat :=
-  args.foldl (fun (cc, f) a => cc.addApp! f a) (cc, f)
+  if h : f < cc.size ∧ ∀ a ∈ args, a < cc.size then cc.addApps f args h.1 h.2
+  else @panic _ ⟨(cc, f)⟩ "CC.addApps!: node out of range"
 
 /-- Like `find`, but panics if `i` is out of range, and returns `i`. -/
 def find! (cc : CC) (i : Nat) : CC × Nat :=

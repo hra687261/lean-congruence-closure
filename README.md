@@ -54,16 +54,16 @@ def example₁ : Bool :=
 | `CC.empty` | no nodes |
 | `cc.addConst` | the updated structure, and a new node, alone in its class |
 | `cc.addApp f a` | the updated structure, and a node equal to `f a`: an existing one if there is one, otherwise a new one |
-| `cc.addApps! f [a, b]` | the same for `f a b`, i.e. `(f a) b` |
+| `cc.addApps f [a, b]` | the same for `f a b`, i.e. `(f a) b` |
 | `cc.merge i j` | the updated structure, and `true` if `i` and `j` were in different classes |
 | `cc.same i j` | the updated structure, and `true` if `i` and `j` are in the same class |
 | `cc.find i` | the updated structure, and the representative of `i` |
 | `cc.classes` | the classes, as lists |
 
-- **Several arguments:** applications are curried: `f a b` is `(f a) b`, and `f a` has its own node. `addApps!` applies `f`
+- **Several arguments:** applications are curried: `f a b` is `(f a) b`, and `f a` has its own node. `addApps` applies `f`
   to its arguments one at a time.
-- **Range proofs:** nodes must be proved to be in range (`i < cc.size`). `addApp!`, `merge!`, `same!` and `find!` check
-  it at run time instead, and panic if it's wrong.
+- **Range proofs:** nodes must be proved to be in range (`i < cc.size`). `addApp!`, `addApps!`, `merge!`, `same!` and
+  `find!` check it at run time instead, and panic if it's wrong.
 - **Types:** nodes have none. If your terms do, build and merge only well-typed ones.
 - **Speed:** use only the returned structure after each operation. If the old one is still used later, the result is
   correct, but Lean has to copy whole arrays instead of updating them in place.
@@ -73,7 +73,8 @@ def example₁ : Bool :=
 - Every operation terminates and keeps the structure valid.
 - `merge i j` merges exactly what follows from the old classes and `i = j`, by equivalence and congruence.
 - `same` returns `true` exactly when `i` and `j` are in the same class.
-- `addApp f a` returns an application equal to `f a`. It changes no class, like `addConst`, `find` and `same`.
+- `addApp f a` returns an application equal to `f a`. It changes no class, like `addConst`, `addApps`, `find`
+  and `same`.
 - `entails eqs s t` returns `true` exactly when `s = t` holds in every model of `eqs`.
 
 The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean), and at the end of

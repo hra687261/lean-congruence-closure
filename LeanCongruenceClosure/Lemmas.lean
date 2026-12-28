@@ -21,9 +21,11 @@ symmetry, transitivity) and congruence (`f a = g b` if `f = g` and `a = b`).
   after `merge i j` equivalent nodes still have the same value.
 * `app_merge`: `merge` changes no application.
 * `find_snd`, `same_snd`: `find` returns the representative, and `same` decides `Equiv`.
-* `equiv_find`, `equiv_same`, `equiv_addConst`, `equiv_addApp`: these operations change no class.
+* `equiv_find`, `equiv_same`, `equiv_addConst`, `equiv_addApp`, `equiv_addApps`: these operations
+  change no class.
 * `app_addApp_new`: the node returned by `addApp f a` is an application congruent to `f a`.
-* `addApp!_eq`, `find!_eq`, `merge!_eq`, `same!_eq`: in range, the `!` versions are the others.
+* `addApp!_eq`, `addApps!_eq`, `find!_eq`, `merge!_eq`, `same!_eq`: in range, the
+  `!` versions are the others.
 -/
 
 namespace LeanCongruenceClosure.CC
@@ -130,6 +132,13 @@ theorem app_addApp_new : ∃ g b, (cc.addApp f a hf ha).1.App g b (cc.addApp f a
 
 end
 
+/-- `addApps` changes no class, like `addApp`. -/
+theorem equiv_addApps {args : List Nat} (hf : f < cc.size) (hargs : ∀ a ∈ args, a < cc.size) :
+    (cc.addApps f args hf hargs).1.Equiv x y ↔ cc.Equiv x y := by
+  fun_induction addApps cc f args hf hargs with
+  | case1 => rfl
+  | case2 => grind [equiv_addApp]
+
 /-! ## `find` and `same` -/
 
 section
@@ -207,13 +216,18 @@ theorem app_merge : (cc.merge i j hi hj).1.App f a n ↔ cc.App f a n := .rfl
 
 end
 
-/-! ## `addApp!`, `find!`, `merge!`, `same!`
+/-! ## `addApp!`, `addApps!`, `find!`, `merge!`, `same!`
 
-In range, they are `addApp`, `find`, `merge` and `same`, so all the theorems above apply. -/
+In range, they are `addApp`, `addApps`, `find`, `merge` and `same`, so all the theorems above
+apply. -/
 
 theorem addApp!_eq (hf : f < cc.size) (ha : a < cc.size) :
     cc.addApp! f a = cc.addApp f a hf ha := by
   simp [addApp!, hf, ha]
+
+theorem addApps!_eq {args : List Nat} (hf : f < cc.size) (hargs : ∀ a ∈ args, a < cc.size) :
+    cc.addApps! f args = cc.addApps f args hf hargs :=
+  dite_eq_left ⟨hf, hargs⟩
 
 theorem find!_eq (hi : i < cc.size) : cc.find! i = cc.find i hi := by
   simp [find!, hi]
