@@ -67,51 +67,51 @@ def find (cc : CC) (i : Nat) : CC × Nat :=
 
 /-- Rechecks the applications `todo`, whose keys may have changed because their class now has the
     representative `new`. Adds to `pending` the pairs of applications deduced to be congruent. -/
-def recheck (new : Nat) (todo : List Nat) (cc : CC) (pending : List (Nat × Nat)) :
-    CC × List (Nat × Nat) :=
+def recheck (uf : UF) (fn arg : Array Nat) (new : Nat) (todo : List Nat) (index : Index)
+    (pending : List (Nat × Nat)) : Index × List (Nat × Nat) :=
   match todo with
-  | [] => (cc, pending)
+  | [] => (index, pending)
   | app :: todo =>
-    if cc.index.redundant[app]! then recheck new todo cc pending
+    if index.redundant[app]! then recheck uf fn arg new todo index pending
     else
-      let k := key (cc.uf.rep cc.fn[app]!) (cc.uf.rep cc.arg[app]!)
+      let k := key (uf.rep fn[app]!) (uf.rep arg[app]!)
       -- the application with this key, or `app` itself if there is none
-      let other := cc.index.table.getD k app
+      let other := index.table.getD k app
       if other = app then
         -- `app` is added twice if its function and argument are in the same class, as in `f f`.
         -- It's harmless, and it can't really happen since such terms aren't well typed.
-        let table := cc.index.table.insert k app
-        let uses := cc.index.uses.modify new (app :: ·)
-        recheck new todo { cc with index := { cc.index with table, uses } } pending
+        let table := index.table.insert k app
+        let uses := index.uses.modify new (app :: ·)
+        recheck uf fn arg new todo { index with table, uses } pending
       else
-        let redundant := cc.index.redundant.set! app true
-        recheck new todo { cc with index := { cc.index with redundant } }
-          ((app, other) :: pending)
+        let redundant := index.redundant.set! app true
+        recheck uf fn arg new todo { index with redundant } ((app, other) :: pending)
 
 /-- Merges the classes of each pair in `pending`, and of the applications that become congruent. -/
-partial def propagate (pending : List (Nat × Nat)) (cc : CC) : CC :=
+partial def propagate (uf : UF) (fn arg : Array Nat) (index : Index)
+    (pending : List (Nat × Nat)) : UF × Index :=
   match pending with
-  | [] => cc
+  | [] => (uf, index)
   | (i, j) :: pending =>
-    let rep₁ := cc.uf.rep i
-    let rep₂ := cc.uf.rep j
-    if rep₁ = rep₂ then propagate pending cc
+    let rep₁ := uf.rep i
+    let rep₂ := uf.rep j
+    if rep₁ = rep₂ then propagate uf fn arg index pending
     else
-      let (uf, _) := cc.uf.union! rep₁ rep₂
+      let (uf, _) := uf.union! rep₁ rep₂
       -- union-find chooses which of the two stays the representative
       let new := uf.rep rep₁
       let old := if new = rep₁ then rep₂ else rep₁
-      let todo := cc.index.uses[old]!
-      let uses := cc.index.uses.set! old []
-      let (cc, pending) := recheck new todo { cc with uf, index := { cc.index with uses } } pending
-      propagate pending cc
+      let todo := index.uses[old]!
+      let uses := index.uses.set! old []
+      let (index, pending) := recheck uf fn arg new todo { index with uses } pending
+      propagate uf fn arg index pending
 
 /-- Merges the classes of `i` and `j`, and of the applications that become congruent.
     Returns `true` iff `i` and `j` were in different classes. -/
 def merge (cc : CC) (i j : Nat) : CC × Bool :=
   let numClasses := cc.uf.numClasses
-  let cc := propagate [(i, j)] cc
-  (cc, cc.uf.numClasses != numClasses)
+  let (uf, index) := propagate cc.uf cc.fn cc.arg cc.index [(i, j)]
+  ({ cc with uf, index }, uf.numClasses != numClasses)
 
 /-- Whether `i` and `j` are in the same class. -/
 def same (cc : CC) (i j : Nat) : CC × Bool :=
