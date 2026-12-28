@@ -10,9 +10,15 @@ symmetry, transitivity) and congruence (`f a = g b` if `f = g` and `a = b`).
 ## What is proved
 
 * `equiv_congr`: the classes are closed under congruence.
+* `exists_active`: every application is congruent to one that isn't redundant (maybe itself), so
+  redundant applications can be skipped.
+* `mem_uses`: `uses` has all the applications that aren't redundant.
 * `equiv_merge`: after `merge i j`, two nodes are equivalent iff it follows from the old classes and
   `i = j`.
 * `merge_snd`: `merge` returns `true` iff `i` and `j` weren't equivalent.
+* `merge_false`: if `merge` returns `false`, it changes no class.
+* `merge_val`: if equivalent nodes have the same value, and `i` and `j` have the same value, then
+  after `merge i j` equivalent nodes still have the same value.
 * `app_merge`: `merge` changes no application.
 * `find_snd`, `same_snd`: `find` returns the representative, and `same` decides `Equiv`.
 * `equiv_find`, `equiv_same`, `equiv_addConst`, `equiv_addApp`: these operations change no class.
@@ -43,6 +49,19 @@ theorem app_lt (h : cc.App f a n) : f < n ∧ a < n ∧ n < cc.size :=
 theorem equiv_congr (hn : cc.App f a n) (hm : cc.App g b m) (hf : cc.Equiv f g)
     (ha : cc.Equiv a b) : cc.Equiv n m :=
   cc.wf.equiv_congr hn hm hf ha
+
+/-- Every application is congruent to one that isn't redundant. -/
+theorem exists_active (h : cc.App f a n) : ∃ g b m, cc.App g b m ∧
+    cc.index.redundant[m]! = false ∧ cc.Equiv g f ∧ cc.Equiv b a ∧ cc.Equiv n m :=
+  have ⟨g, b, m, app, red, hf, ha, l⟩ := cc.wf.linked f a n h
+  ⟨g, b, m, app, red, hf, ha, l.equiv⟩
+
+/-- An application that isn't redundant is in the `uses` of the classes of its function and of its
+argument. -/
+theorem mem_uses (h : cc.App f a n) (red : cc.index.redundant[n]! = false) :
+    n ∈ cc.index.uses[cc.uf.rep f]! ∧ n ∈ cc.index.uses[cc.uf.rep a]! := by
+  have := cc.wf.mem_uses f a n h red
+  grind
 
 /-! ## `empty` and `addConst` -/
 
@@ -155,6 +174,33 @@ theorem equiv_merge : (cc.merge i j hi hj).1.Equiv x y ↔
 /-- `merge` returns `true` iff `i` and `j` weren't equivalent. -/
 theorem merge_snd : (cc.merge i j hi hj).2 = true ↔ ¬ cc.Equiv i j := by
   simp [merge, Equiv, UF.Equiv]
+
+/-- If `merge` returns `false`, it changes no class. -/
+theorem merge_false (h : (cc.merge i j hi hj).2 = false) :
+    (cc.merge i j hi hj).1.Equiv x y ↔ cc.Equiv x y := by
+  have hij : cc.Equiv i j := by grind [merge_snd hi hj]
+  refine ⟨fun h => ?_, fun h => (equiv_merge hi hj).2 (.rel (.inl h))⟩
+  replace h := (equiv_merge hi hj).1 h
+  induction h with
+  | rel h => rcases h with h | ⟨rfl, rfl⟩ <;> assumption
+  | refl => rfl
+  | symm _ ih => exact ih.symm
+  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+  | congr h₁ h₂ _ _ ih₁ ih₂ => exact equiv_congr h₁ h₂ ih₁ ih₂
+
+/-- If equivalent nodes have the same value, and `i` and `j` too, then it's still true after
+`merge i j`. The value of an application must depend only on those of its function and argument. -/
+theorem merge_val {M : Type} {val : Nat → M} {app : M → M → M}
+    (happ : ∀ f a n, cc.App f a n → val n = app (val f) (val a))
+    (heq : ∀ x y, cc.Equiv x y → val x = val y) (hij : val i = val j)
+    (h : (cc.merge i j hi hj).1.Equiv x y) : val x = val y := by
+  replace h := (equiv_merge hi hj).1 h
+  induction h with
+  | rel h => rcases h with h | ⟨rfl, rfl⟩ <;> grind
+  | refl => rfl
+  | symm _ ih => exact ih.symm
+  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+  | congr h₁ h₂ _ _ ih₁ ih₂ => rw [happ _ _ _ h₁, happ _ _ _ h₂, ih₁, ih₂]
 
 /-- `merge` changes no application. -/
 theorem app_merge : (cc.merge i j hi hj).1.App f a n ↔ cc.App f a n := .rfl

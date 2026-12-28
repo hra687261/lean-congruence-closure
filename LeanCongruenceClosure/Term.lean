@@ -248,17 +248,8 @@ theorem merge_spec (hs : s.Valid) : MergeSpec s t u (s.merge t u) := by
       h₂.denotes.mono le⟩, fun m val heq h => ?_⟩
   have ⟨_, h⟩ := h₁.sound m val h
   have ⟨val, h⟩ := h₂.sound m _ h
-  refine ⟨val, h.const, fun f a n h' => h.app f a n ((CC.app_merge hi hj).1 h'), fun x y h' => ?_⟩
-  replace h' := (CC.equiv_merge hi hj).1 h'
-  induction h' with
-  | rel h' =>
-    rcases h' with h' | ⟨rfl, rfl⟩
-    · exact h.equiv _ _ h'
-    · rw [h.eval ht, h.eval h₂.denotes, heq]
-  | refl => rfl
-  | symm _ ih => exact ih.symm
-  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
-  | congr app₁ app₂ _ _ ih₁ ih₂ => rw [h.app _ _ _ app₁, h.app _ _ _ app₂, ih₁, ih₂]
+  exact ⟨val, h.const, fun f a n h' => h.app f a n ((CC.app_merge hi hj).1 h'), fun _ _ =>
+    CC.merge_val hi hj h.app h.equiv (by rw [h.eval ht, h.eval h₂.denotes, heq])⟩
 
 end TermCC
 
