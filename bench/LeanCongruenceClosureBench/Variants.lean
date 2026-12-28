@@ -17,7 +17,7 @@ class Ops (σ : Type) where
   | a :: args => let (s, f) := app s f a; curried app s f args
 
 @[reducible] def ccOps : Ops CC :=
-  ⟨CC.empty, CC.addConst, curried CC.addApp, CC.merge, CC.same⟩
+  ⟨CC.empty, CC.addConst, curried CC.addApp!, CC.merge!, CC.same!⟩
 
 /-! ## The original algorithm: an array of representatives, and the nodes of each class -/
 

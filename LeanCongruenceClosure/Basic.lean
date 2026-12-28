@@ -24,7 +24,7 @@ namespace CC
 /-- Number of nodes. The nodes are `0`, ..., `cc.size - 1`. -/
 abbrev size (cc : CC) : Nat := cc.uf.size
 
-/-- The structure with no nodes. Use `addConst` and `addApp` to add some. -/
+/-- The structure with no nodes. Use `addConst` and `addApp!` to add some. -/
 def empty : CC where
   uf := .empty
   fn := #[]
@@ -44,7 +44,7 @@ def addConst (cc : CC) : CC × Nat :=
 
 /-- Returns a node equal to the application of `f` to `a`, which must be nodes already. It's an
 existing application if one is congruent to it, and otherwise a new node, alone in its class. -/
-def addApp (cc : CC) (f a : Nat) : CC × Nat :=
+def addApp! (cc : CC) (f a : Nat) : CC × Nat :=
   let (uf, fnRep) := cc.uf.find! f
   let (uf, argRep) := uf.find! a
   let k := key fnRep argRep
@@ -61,7 +61,7 @@ def addApp (cc : CC) (f a : Nat) : CC × Nat :=
            table := cc.index.table.insert k app } }, app)
 
 /-- Returns the representative of the class of `i`. -/
-def find (cc : CC) (i : Nat) : CC × Nat :=
+def find! (cc : CC) (i : Nat) : CC × Nat :=
   let (uf, rep) := cc.uf.find! i
   ({ cc with uf }, rep)
 
@@ -108,13 +108,13 @@ partial def propagate (uf : UF) (fn arg : Array Nat) (index : Index)
 
 /-- Merges the classes of `i` and `j`, and of the applications that become congruent.
     Returns `true` iff `i` and `j` were in different classes. -/
-def merge (cc : CC) (i j : Nat) : CC × Bool :=
+def merge! (cc : CC) (i j : Nat) : CC × Bool :=
   let numClasses := cc.uf.numClasses
   let (uf, index) := propagate cc.uf cc.fn cc.arg cc.index [(i, j)]
   ({ cc with uf, index }, uf.numClasses != numClasses)
 
 /-- Whether `i` and `j` are in the same class. -/
-def same (cc : CC) (i j : Nat) : CC × Bool :=
+def same! (cc : CC) (i j : Nat) : CC × Bool :=
   let (uf, eq) := cc.uf.same! i j
   ({ cc with uf }, eq)
 
