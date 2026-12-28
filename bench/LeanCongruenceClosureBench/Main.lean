@@ -55,12 +55,8 @@ where
 def impls : Array (String × (Work → IO (Nat × Nat × List Bool))) := #[
   ("cc", time (ops := ccOps)),
   ("reference", time (ops := Ref.ops)),
-  ("rope", time (ops := ropeOps)),
-  ("array", time (ops := arrayOps)),
   ("list mv", time (ops := listMoveOps)),
   ("array mv", time (ops := arrayMoveOps)),
-  ("arr find", time (ops := arrayFindOps)),
-  ("arr flat", time (ops := arrayFlatOps)),
   ("linked", time (ops := Linked.ops)),
   ("n-ary", time (ops := Nary.ops))]
 
@@ -88,5 +84,6 @@ def main (args : List String) : IO UInt32 := do
     let show' (t : Nat) := s!"{t / 1000000}.{t / 100000 % 10}"
     IO.println <| cell w.name ++
       String.join (best.toList.map fun (a, b) => cell s!"{show' a}+{show' b}")
+    (← IO.getStdout).flush
   IO.println (if ok then "answers: all agree" else "answers: MISMATCH")
   return if ok then 0 else 1
