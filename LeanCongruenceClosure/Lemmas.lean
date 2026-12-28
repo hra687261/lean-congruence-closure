@@ -4,13 +4,20 @@ import LeanCongruenceClosure.Basic
 
 `cc.App f a n` says that node `n` is the application of `f` to `a`, and `cc.Equiv x y` that `x` and
 `y` are in the same class.
+`Closure App R` relates the nodes whose equality follows from `R`, by equivalence (reflexivity,
+symmetry, transitivity) and congruence (`f a = g b` if `f = g` and `a = b`).
 
 ## What is proved
 
 * `equiv_congr`: the classes are closed under congruence.
+* `equiv_merge`: after `merge i j`, two nodes are equivalent iff it follows from the old classes and
+  `i = j`.
+* `merge_snd`: `merge` returns `true` iff `i` and `j` weren't equivalent.
+* `app_merge`: `merge` changes no application.
 * `find_snd`, `same_snd`: `find` returns the representative, and `same` decides `Equiv`.
 * `equiv_find`, `equiv_same`, `equiv_addConst`, `equiv_addApp`: these operations change no class.
 * `app_addApp_new`: the node returned by `addApp f a` is an application congruent to `f a`.
+* `addApp!_eq`, `find!_eq`, `merge!_eq`, `same!_eq`: in range, the `!` versions are the others.
 -/
 
 namespace LeanCongruenceClosure.CC
@@ -131,6 +138,44 @@ theorem equiv_same : (cc.same i j hi hj).1.Equiv x y ↔ cc.Equiv x y := UF.equi
 /-- `same` changes no application. -/
 theorem app_same : (cc.same i j hi hj).1.App f a n ↔ cc.App f a n := .rfl
 
+/-! ## `merge` -/
+
+@[grind =] theorem merge_size : (cc.merge i j hi hj).1.size = cc.size :=
+  (cc.merge i j hi hj).1.wf.fn_size.symm.trans cc.wf.fn_size
+
+/-- After `merge i j`, two nodes are equivalent iff it follows from the old classes and `i = j`, by
+equivalence and congruence. -/
+theorem equiv_merge : (cc.merge i j hi hj).1.Equiv x y ↔
+    Closure cc.App (fun x y => cc.Equiv x y ∨ x = i ∧ y = j) x y := by
+  have h := (propagate cc.uf cc.fn cc.arg cc.index [(i, j)] (cc.wf.start (by grind))).2.equiv_iff
+    (x := x) (y := y)
+  simp only [List.mem_singleton, Prod.mk.injEq] at h
+  exact h
+
+/-- `merge` returns `true` iff `i` and `j` weren't equivalent. -/
+theorem merge_snd : (cc.merge i j hi hj).2 = true ↔ ¬ cc.Equiv i j := by
+  simp [merge, Equiv, UF.Equiv]
+
+/-- `merge` changes no application. -/
+theorem app_merge : (cc.merge i j hi hj).1.App f a n ↔ cc.App f a n := .rfl
+
 end
+
+/-! ## `addApp!`, `find!`, `merge!`, `same!`
+
+In range, they are `addApp`, `find`, `merge` and `same`, so all the theorems above apply. -/
+
+theorem addApp!_eq (hf : f < cc.size) (ha : a < cc.size) :
+    cc.addApp! f a = cc.addApp f a hf ha := by
+  simp [addApp!, hf, ha]
+
+theorem find!_eq (hi : i < cc.size) : cc.find! i = cc.find i hi := by
+  simp [find!, hi]
+
+theorem merge!_eq (hi : i < cc.size) (hj : j < cc.size) : cc.merge! i j = cc.merge i j hi hj := by
+  simp [merge!, hi, hj]
+
+theorem same!_eq (hi : i < cc.size) (hj : j < cc.size) : cc.same! i j = cc.same i j hi hj := by
+  simp [same!, hi, hj]
 
 end LeanCongruenceClosure.CC
