@@ -80,7 +80,7 @@ The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean
 ## Performance
 
 [bench/](bench/) compares this library with the original algorithm, on synthetic inputs of 10⁵ and 10⁶ nodes. Merging is
-1.3-3.7x faster, and queries take about the same time.
+1.7-3.5x faster. With mostly queries, it is 1.2x slower at 10⁵ nodes and 1.4x faster at 10⁶.
 
 ## TODO
 

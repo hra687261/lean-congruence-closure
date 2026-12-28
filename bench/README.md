@@ -20,17 +20,17 @@ It also checks that both give the same answers, and the same as a brute-force cl
 
 ## Results
 
-Minimum times in ms on one core, to add the nodes + to merge and query. Generating the inputs isn't timed.
+Minimum times over two runs, in ms on one core, to add the nodes + to merge and query. Generating the inputs isn't timed.
 
-- Merging is 1.3-3.7x faster than the original algorithm at n = 10⁵ and 10⁶, on all workloads but `queries`.
-- `queries` is a tie: the original algorithm only reads an array to answer `same`.
-- Adding nodes takes 0.4-1.2x the time.
+- Merging is 1.7-3.5x faster than the original algorithm at n = 10⁵ and 10⁶, on all workloads but `queries`.
+- `queries` is 1.2x slower at 10⁵, and 1.4x faster at 10⁶. The original algorithm only reads an array to answer `same`.
+- Adding nodes takes 0.4-1x the time.
 
 At n = 10⁶:
 
 | | random | chain | grid | pairs | queries | 1 arg | 2 args | 4 args | 8 args |
 |---|---|---|---|---|---|---|---|---|---|
-| this library | 347 + 376 | 652 + 377 | 301 + 522 | 338 + 385 | 490 + 1380 | 131 + 40 | 270 + 794 | 311 + 1250 | 326 + 1443 |
-| original | 473 + 743 | 527 + 503 | 625 + 1381 | 314 + 963 | 616 + 1369 | 322 + 108 | 442 + 1410 | 482 + 2064 | 489 + 2429 |
+| this library | 230 + 243 | 272 + 186 | 128 + 241 | 120 + 148 | 210 + 528 | 62 + 21 | 164 + 542 | 195 + 939 | 197 + 1047 |
+| original | 306 + 574 | 276 + 315 | 268 + 802 | 124 + 414 | 326 + 751 | 150 + 52 | 316 + 1091 | 325 + 1671 | 297 + 1828 |
 
 Inputs are synthetic. Treat differences under about 15% as ties.
