@@ -171,6 +171,59 @@ theorem model_eval : ∀ {t : Term α} {n}, s.Denotes t n → s.model.eval t = s
     simp only [model, h, dite_true]
     exact congrArg some ((CC.equiv_congr h₅ h₁ h₆ h₇).trans h₄)
 
+/-- What `merge` guarantees: `s'` is `s` after merging `t` and `u`. -/
+structure MergeSpec (s : TermCC α) (t u : Term α) (s' : TermCC α) : Prop where
+  valid : s'.Valid
+  /-- Nothing that `s` knew is lost. -/
+  le : Le s s'
+  /-- `t` and `u` are in the same class: they have an equivalent node in common. -/
+  denotes : ∃ n, s'.Denotes t n ∧ s'.Denotes u n
+  /-- Only consequences of `t = u` are added: every model of `s` where `t = u` is a model of `s'`. -/
+  sound : ∀ {M : Type} (m : Model α M) val, m.eval t = m.eval u → Sound s m val →
+    ∃ val, Sound s' m val
+
+/-- `s` knows the equalities `eqs`, and nothing that doesn't follow from them. -/
+structure Knows (s : TermCC α) (eqs : List (Term α × Term α)) : Prop where
+  valid : s.Valid
+  denotes : ∀ e ∈ eqs, ∃ n, s.Denotes e.1 n ∧ s.Denotes e.2 n
+  sound : ∀ {M : Type} [Nonempty M] (m : Model α M), (∀ e ∈ eqs, m.eval e.1 = m.eval e.2) →
+    ∃ val, Sound s m val
+
+variable {eqs : List (Term α × Term α)}
+
+theorem Knows.add (h : Knows s eqs) (h' : AddSpec s t s' n) : Knows s' eqs where
+  valid := h'.valid
+  denotes e he := have ⟨n, h₁, h₂⟩ := h.denotes e he; ⟨n, h₁.mono h'.le, h₂.mono h'.le⟩
+  sound m he := have ⟨val, hv⟩ := h.sound m he; h'.sound m val hv
+
+theorem Knows.merge (h : Knows s eqs) (h' : MergeSpec s t u s') : Knows s' (eqs ++ [(t, u)]) where
+  valid := h'.valid
+  denotes e he := by
+    rcases List.mem_append.1 he with he | he
+    · have ⟨n, h₁, h₂⟩ := h.denotes e he
+      exact ⟨n, h₁.mono h'.le, h₂.mono h'.le⟩
+    · obtain rfl := List.mem_singleton.1 he
+      exact h'.denotes
+  sound m he :=
+    have ⟨val, hv⟩ := h.sound m fun e h => he e (by simp [h])
+    h'.sound m val (he (t, u) (by simp)) hv
+
+/-- Two terms are equivalent iff they are equal in every model of `eqs`. -/
+theorem Knows.equiv_iff (h : Knows s eqs) (ht : s.Denotes t i) (hu : s.Denotes u j) :
+    s.cc.Equiv i j ↔ ∀ (M : Type) (m : Model α M), (∀ e ∈ eqs, m.eval e.1 = m.eval e.2) →
+      m.eval t = m.eval u := by
+  constructor
+  · intro hij M m he
+    have : Nonempty M := ⟨m.eval t⟩
+    have ⟨val, hv⟩ := h.sound m he
+    rw [← hv.eval ht, ← hv.eval hu, hv.equiv _ _ hij]
+  · intro h'
+    have := h' _ s.model fun e he => by
+      have ⟨n, h₁, h₂⟩ := h.denotes e he
+      rw [model_eval h₁, model_eval h₂]
+    rw [model_eval ht, model_eval hu] at this
+    exact Option.some.inj this
+
 variable [LawfulBEq α] [LawfulHashable α]
 
 theorem add_spec {t : Term α} : ∀ {s : TermCC α}, s.Valid →
@@ -220,14 +273,6 @@ theorem add_spec {t : Term α} : ∀ {s : TermCC α}, s.Valid →
       · exact .inl h
       · exact .inr ⟨rfl, hi, hj, rfl⟩
 
-/-- What `merge` guarantees. -/
-structure MergeSpec (s : TermCC α) (t u : Term α) (s' : TermCC α) : Prop where
-  valid : s'.Valid
-  le : Le s s'
-  denotes : ∃ n, s'.Denotes t n ∧ s'.Denotes u n
-  sound : ∀ {M : Type} (m : Model α M) val, m.eval t = m.eval u → Sound s m val →
-    ∃ val, Sound s' m val
-
 theorem merge_spec (hs : s.Valid) : MergeSpec s t u (s.merge t u) := by
   have h₁ := add_spec (t := t) hs
   have h₂ := add_spec (t := u) h₁.valid
@@ -251,6 +296,10 @@ theorem merge_spec (hs : s.Valid) : MergeSpec s t u (s.merge t u) := by
   exact ⟨val, h.const, fun f a n h' => h.app f a n ((CC.app_merge hi hj).1 h'), fun _ _ =>
     CC.merge_val hi hj h.app h.equiv (by rw [h.eval ht, h.eval h₂.denotes, heq])⟩
 
+theorem Knows.empty : Knows ({} : TermCC α) [] :=
+  ⟨by simp [Valid], by simp, fun {M} ⟨v⟩ _ _ =>
+    ⟨fun _ => v, by simp, by simp [CC.App, App, CC.empty], by simp⟩⟩
+
 end TermCC
 
 open TermCC
@@ -260,50 +309,20 @@ theorem entails_iff [LawfulBEq α] [LawfulHashable α] {eqs : List (Term α × T
     {t u : Term α} : entails eqs t u = true ↔
       ∀ (M : Type) (m : Model α M), (∀ e ∈ eqs, m.eval e.1 = m.eval e.2) → m.eval t = m.eval u := by
   -- the state after merging the equalities
-  have key : ∀ (eqs : List (Term α × Term α)) (s : TermCC α), s.Valid →
-      have s' := eqs.foldl (fun s (t, u) => s.merge t u) s
-      s'.Valid ∧ Le s s' ∧ (∀ e ∈ eqs, ∃ n, s'.Denotes e.1 n ∧ s'.Denotes e.2 n) ∧
-      ∀ {M : Type} (m : Model α M) val, (∀ e ∈ eqs, m.eval e.1 = m.eval e.2) → Sound s m val →
-        ∃ val, Sound s' m val := by
+  have key : ∀ (eqs eqs₀ : List (Term α × Term α)) (s : TermCC α), Knows s eqs₀ →
+      Knows (eqs.foldl (fun s (t, u) => s.merge t u) s) (eqs₀ ++ eqs) := by
     intro eqs
     induction eqs with
-    | nil => exact fun s hs => ⟨hs, .refl, by simp, fun _ val _ h => ⟨val, h⟩⟩
-    | cons e eqs ih =>
-      intro s hs
-      have h := merge_spec (t := e.1) (u := e.2) hs
-      have ⟨h₁, h₂, h₃, h₄⟩ := ih _ h.valid
-      refine ⟨h₁, h.le.trans h₂, ?_, fun m val he h' => ?_⟩
-      · intro e' he
-        rcases List.mem_cons.1 he with rfl | he
-        · have ⟨n, h₅, h₆⟩ := h.denotes
-          exact ⟨n, h₅.mono h₂, h₆.mono h₂⟩
-        · exact h₃ e' he
-      · have ⟨val, h'⟩ := h.sound m val (he e (by simp)) h'
-        exact h₄ m val (fun e he' => he e (by simp [he'])) h'
-  have ⟨h₁, _, h₂, h₃⟩ := key eqs {} (by simp [Valid])
+    | nil => exact fun _ _ h => by simpa using h
+    | cons e eqs ih => exact fun _ _ h => by simpa using ih _ _ (h.merge (merge_spec h.valid))
+  have h := key eqs [] {} .empty
+  simp only [List.nil_append] at h
   simp only [entails]
-  generalize eqs.foldl _ _ = s at *
-  have ht := add_spec (t := t) h₁
+  generalize eqs.foldl _ _ = s at h ⊢
+  have ht := add_spec (t := t) h.valid
   have hu := add_spec (t := u) ht.valid
-  generalize s.add t = r₁ at ht hu ⊢
-  obtain ⟨s₁, i⟩ := r₁
-  generalize s₁.add u = r₂ at hu ⊢
-  obtain ⟨s₂, j⟩ := r₂
-  have hi : i < s₂.cc.size := Nat.lt_of_lt_of_le ht.lt hu.le.size
-  have ht' := ht.denotes.mono hu.le
-  simp only [CC.same!_eq hi hu.lt, CC.same_snd hi hu.lt]
-  constructor
-  · intro h M m he
-    have ⟨_, h₄⟩ := h₃ m (fun _ => m.eval t) he ⟨by simp, by simp [CC.App, App, CC.empty], by simp⟩
-    have ⟨_, h₄⟩ := ht.sound m _ h₄
-    have ⟨val, h₄⟩ := hu.sound m _ h₄
-    rw [← h₄.eval ht', ← h₄.eval hu.denotes, h₄.equiv _ _ h]
-  · intro h
-    have := h _ s₂.model fun e he => by
-      have ⟨n, h₄, h₅⟩ := h₂ e he
-      have le := ht.le.trans hu.le
-      rw [model_eval (h₄.mono le), model_eval (h₅.mono le)]
-    rw [model_eval ht', model_eval hu.denotes] at this
-    exact Option.some.inj this
+  have hi := Nat.lt_of_lt_of_le ht.lt hu.le.size
+  rw [CC.same!_eq hi hu.lt, CC.same_snd hi hu.lt]
+  exact ((h.add ht).add hu).equiv_iff (ht.denotes.mono hu.le) hu.denotes
 
 end LeanCongruenceClosure
