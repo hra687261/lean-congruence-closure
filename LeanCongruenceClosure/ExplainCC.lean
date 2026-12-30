@@ -22,8 +22,8 @@ open LeanUnionFind
 universe u
 
 /-- A congruence closure, and the log of its merges. As with `CC`, use only the structure returned
-by an operation. -/
-structure ExplainCC (α : Type u) where
+by an operation. `α` is the type of the labels. Without labels, write just `ExplainCC`. -/
+structure ExplainCC (α : Type u := PUnit) where
   cc : CC
   log : Log α
   wf : log.WF cc.uf cc.fn cc.arg

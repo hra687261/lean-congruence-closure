@@ -91,7 +91,7 @@ def example₂ : Option (Explanation String) :=
 -- step 1: `f b = f a`, by congruence, where the arguments are equal by step 0
 ```
 
-Labels are optional. With `ExplainCC Unit`, you write `s.merge! a b`, and the explanations only give the nodes of each
+Labels are optional. With just `ExplainCC`, you write `s.merge! a b`, and the explanations only give the nodes of each
 equality. If you don't need explanations, use `CC`, which is faster.
 
 Each step uses only earlier ones, so an explanation can be replayed without a congruence closure.

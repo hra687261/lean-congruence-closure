@@ -96,8 +96,8 @@ def merges (label : String) (i j : Nat) : Bool :=
 example : why.check apps merges 4 5 := by decide +kernel
 
 /-- Without labels: `merge!` is used as in `CC`. -/
-def unlabeled : ExplainCC Unit :=
-  let (s, a) := (ExplainCC.empty : ExplainCC Unit).addConst
+def unlabeled : ExplainCC :=
+  let (s, a) := (ExplainCC.empty : ExplainCC).addConst
   let (s, b) := s.addConst
   (s.merge! a b).1
 
