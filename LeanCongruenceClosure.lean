@@ -1,4 +1,5 @@
 import LeanCongruenceClosure.Basic
+import LeanCongruenceClosure.Explanation
 import LeanCongruenceClosure.Lemmas
 import LeanCongruenceClosure.Term
 import LeanCongruenceClosure.WF
