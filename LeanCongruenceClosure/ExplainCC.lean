@@ -14,6 +14,8 @@ the log. `s.explain x y` returns the steps that prove `x = y`.
 * `explain_isSome`: `explain x y` returns an explanation iff `x` and `y` are equivalent.
 * `check_explain`: `Explanation.check` accepts it.
 * `merged_merge`: the merges in an explanation were really made, with these labels.
+* `addAppNew`, `rep_addAppNew`: adds an application as a new node, even if there is a congruent one,
+  and changes no other representative.
 * `explain_merge`, `explain_addApp`, etc.: once two nodes are equivalent, their explanation never
   changes. -/
 
@@ -118,6 +120,33 @@ def addConst (s : ExplainCC α) : ExplainCC α × Nat :=
     ({ cc := r.1, log := ⟨time.push 0, links⟩
        wf := wf.push fun _ _ _ => CC.app_addConst.2 }, r.2)
 
+/-! Lemmas on the union-find, to move to lean-union-find. -/
+
+/-- A node just added has the lowest rank, so it's the one replaced. -/
+theorem _root_.LeanUnionFind.UF.linkGetSubst_push {uf : UF} {r : Nat} (h₁ : uf.push.1.IsRoot r)
+    (h₂ : uf.push.1.IsRoot uf.size) (hne : r ≠ uf.size) :
+    (uf.push.1.linkGetSubst r uf.size h₁ h₂ hne).2 = (uf.size, r) := by
+  have lt : r < uf.size := by have := h₁.lt; grind
+  have h : ¬ (uf.push.1.rank[r]'(uf.push.1.wf.size_eq ▸ h₁.lt) <
+      uf.push.1.rank[uf.size]'(uf.push.1.wf.size_eq ▸ h₂.lt)) := by
+    have := uf.wf.size_eq
+    simp [UF.push, UF.size, this]
+  have hp := h₁.parent_eq
+  simp only [UF.linkGetSubst]
+  rw [ite_eq_left]
+  simp only [UF.link, dite_eq_right h]
+  split <;> grind
+
+/-- Linking a node just added to a root `r`: `r` stays the representative. -/
+theorem _root_.LeanUnionFind.UF.link_push_isSubst {uf : UF} {r : Nat} (h₁ : uf.push.1.IsRoot r)
+    (h₂ : uf.push.1.IsRoot uf.size) (hne : r ≠ uf.size) :
+    uf.push.1.IsSubst (uf.push.1.link r uf.size h₁ h₂ hne) uf.size r := by
+  have h := UF.linkGetSubst_isSubst h₁ h₂ hne
+  have h' := UF.linkGetSubst_push h₁ h₂ hne
+  have e : (uf.push.1.linkGetSubst r uf.size h₁ h₂ hne).1 = uf.push.1.link r uf.size h₁ h₂ hne := by
+    simp only [UF.linkGetSubst]; split <;> rfl
+  simpa only [e, h'] using h
+
 /-- `CC.addApp` returns an existing node, or adds one. -/
 theorem _root_.LeanCongruenceClosure.CC.addApp_uf (cc : CC) (f a : Nat) (hf : f < cc.size)
     (ha : a < cc.size) :
@@ -148,6 +177,65 @@ def addApp (s : ExplainCC α) (f a : Nat) (hf : f < s.cc.size := by cc_range)
           · have : cc'.size ≠ time.size := by simp [CC.size, h', UF.push_size, wf.size]
             rw [ite_eq_right this, h']
             exact wf.push app }, node)
+
+/-- Adds the application of `f` to `a` as a new node, even if there is already a congruent one. It's
+then merged with it, and the log says why. The other nodes keep their representative. -/
+def addAppNew (s : ExplainCC α) (f a : Nat) (hf : f < s.cc.size := by cc_range)
+    (ha : a < s.cc.size := by cc_range) : ExplainCC α × Nat :=
+  match s, hf, ha with
+  | ⟨⟨uf, fn, arg, index, wf⟩, ⟨time, links⟩, hlog⟩, hf, ha =>
+    let node := uf.size
+    have app g b n (h : App fn arg g b n) : App (fn.push f) (arg.push a) g b n := by
+      have := h.lt
+      have := wf.fn_size
+      have := wf.arg_size
+      simp only [App] at *
+      grind
+    let fnRep := uf.rep f
+    let argRep := uf.rep a
+    let k := key fnRep argRep
+    match h : index.table[k]? with
+    | none =>
+      ({ cc :=
+          { uf := uf.push.1
+            fn := fn.push f
+            arg := arg.push a
+            index :=
+              { redundant := index.redundant.push false
+                uses := ((index.uses.modify fnRep (node :: ·)).modify argRep (node :: ·)).push []
+                table := index.table.insert k node }
+            wf := wf.addApp hf ha h }
+         log := ⟨time.push 0, links⟩
+         wf := hlog.push app }, node)
+    | some other =>
+      have lt : other < uf.size :=
+        have ⟨_, _, _, h, _⟩ := wf.table_app _ _ _ h
+        Nat.lt_of_lt_of_eq h.lt wf.fn_size
+      let root := uf.rep other
+      have hroot : uf.push.1.IsRoot root := by
+        rw [show root = uf.push.1.rep other from UF.rep_push.symm]; exact UF.rep_isRoot (by grind)
+      have rep_node : uf.push.1.rep node = node :=
+        UF.rep_push.trans (UF.rep_outside (Nat.le_refl _))
+      have hnode : uf.push.1.IsRoot node := by
+        rw [← rep_node]; exact UF.rep_isRoot (by grind)
+      have ne : root ≠ node := Nat.ne_of_lt (UF.rep_lt lt)
+      have hs := UF.link_push_isSubst hroot hnode ne
+      ({ cc :=
+          { uf := uf.push.1.link root node hroot hnode ne
+            fn := fn.push f
+            arg := arg.push a
+            index := { index with
+              redundant := index.redundant.push true
+              uses := index.uses.push [] }
+            wf := wf.linkAppNew hf ha h hs }
+         log := Log.push ⟨time.push 0, links⟩ node
+          { lhs := node, rhs := other, parent := root, rhsReplaced := false, label := none }
+         wf := (hlog.push app).subst hs rep_node UF.rep_push rfl fun _ =>
+          have ⟨_, g, b, h₁, h₂, h₃⟩ := wf.table_app _ _ _ h
+          have hf := wf.fn_size
+          have ha := wf.arg_size
+          ⟨f, a, g, b, by simp only [App]; grind, app _ _ _ h₁, UF.equiv_push.2 h₂.symm,
+            UF.equiv_push.2 h₃.symm⟩ }, node)
 
 /-- Returns the representative of the class of `i`. -/
 def find (s : ExplainCC α) (i : Nat) (hi : i < s.cc.size := by cc_range) : ExplainCC α × Nat :=
@@ -417,6 +505,74 @@ theorem explain_merge (hi : i < s.cc.size) (hj : j < s.cc.size) (h : s.cc.Equiv 
   rw [merge_cc]
   exact (CC.equiv_merge hi hj).2 (.rel (.inl h))
 
+/-! ## `addAppNew` -/
+
+section
+variable {g b n : Nat} (hf : f < s.cc.size) (ha : a < s.cc.size)
+
+theorem addAppNew_snd : (s.addAppNew f a hf ha).2 = s.cc.size := by
+  simp only [addAppNew]; split <;> rfl
+
+theorem addAppNew_fn : (s.addAppNew f a hf ha).1.cc.fn = s.cc.fn.push f := by
+  simp only [addAppNew]; split <;> rfl
+
+theorem addAppNew_size : (s.addAppNew f a hf ha).1.cc.size = s.cc.size + 1 := by
+  rw [CC.size, ← CC.wf _ |>.fn_size, addAppNew_fn, Array.size_push, s.cc.wf.fn_size]
+
+/-- The only new application is the new node. -/
+theorem app_addAppNew : (s.addAppNew f a hf ha).1.cc.App g b n ↔
+    s.cc.App g b n ∨ g = f ∧ b = a ∧ n = s.cc.size := by
+  have := s.cc.wf.fn_size
+  have := s.cc.wf.arg_size
+  simp only [addAppNew]
+  split <;> simp only [CC.App, App] <;> grind
+
+/-- The new node gets the representative of a congruent application, if there is one, and the other
+nodes keep theirs. -/
+theorem rep_addAppNew : (s.addAppNew f a hf ha).1.cc.uf.rep x =
+    if x = s.cc.size then ((s.cc.lookup f a).map s.cc.uf.rep).getD x else s.cc.uf.rep x := by
+  simp only [addAppNew]
+  split
+  · rename_i h
+    simp only [CC.lookup, h, UF.rep_push]
+    split
+    · rename_i h; exact UF.rep_outside (by grind)
+    · rfl
+  · rename_i other h
+    have ⟨_, _, _, app, _⟩ := s.cc.wf.table_app _ _ _ h
+    have lt := Nat.lt_of_lt_of_eq app.lt s.cc.wf.fn_size
+    have out := UF.rep_outside (Nat.le_refl s.cc.uf.size)
+    simp only [CC.lookup, h, Option.map_some, Option.getD_some]
+    rw [(UF.link_push_isSubst _ _ _).rep_eq, UF.rep_push]
+    by_cases hx : x < s.cc.uf.size
+    · have := UF.rep_lt hx
+      grind
+    · rw [UF.rep_outside (Nat.not_lt.1 hx)]
+
+theorem merged_addAppNew : (s.addAppNew f a hf ha).1.Merged x y m ↔ s.Merged x y m := by
+  simp only [addAppNew]
+  split
+  · rfl
+  · simp [Merged, Log.push]
+
+/-- Once two nodes are equivalent, their explanation never changes. -/
+theorem explain_addAppNew (h : s.cc.Equiv x y) :
+    (s.addAppNew f a hf ha).1.explain x y = s.explain x y := by
+  have out {z} (hz : ¬ z < s.cc.size) : s.cc.uf.rep z = z := UF.rep_outside (Nat.not_lt.1 hz)
+  refine ExplainCC.explain_le ?_ (fun _ _ _ h => (app_addAppNew hf ha).2 (.inl h)) h ?_
+  · simp only [addAppNew]
+    split
+    · exact .push_node
+    · refine .trans .push_node (.push_link ?_)
+      simp [Log.timeOf, ← s.wf.size]
+  · simp only [CC.Equiv, UF.Equiv, rep_addAppNew] at h ⊢
+    by_cases hx : x < s.cc.size <;> by_cases hy : y < s.cc.size
+    · grind
+    · have := UF.rep_lt hx; have := out hy; grind
+    · have := UF.rep_lt hy; have := out hx; grind
+    · grind
+end
+
 /-! ## Range checked at run time
 
 Like the operations above, but they panic if a node is out of range, and return the structure
@@ -431,6 +587,11 @@ def addApp! (s : ExplainCC α) (f a : Nat) : ExplainCC α × Nat :=
 def addApps! (s : ExplainCC α) (f : Nat) (args : List Nat) : ExplainCC α × Nat :=
   if h : f < s.cc.size ∧ ∀ a ∈ args, a < s.cc.size then s.addApps f args h.1 h.2
   else @panic _ ⟨(s, f)⟩ "ExplainCC.addApps!: node out of range"
+
+/-- Like `addAppNew`, but panics if `f` or `a` is out of range, and returns `f`. -/
+def addAppNew! (s : ExplainCC α) (f a : Nat) : ExplainCC α × Nat :=
+  if h : f < s.cc.size ∧ a < s.cc.size then s.addAppNew f a h.1 h.2
+  else @panic _ ⟨(s, f)⟩ "ExplainCC.addAppNew!: node out of range"
 
 /-- Like `find`, but panics if `i` is out of range, and returns `i`. -/
 def find! (s : ExplainCC α) (i : Nat) : ExplainCC α × Nat :=
@@ -450,6 +611,10 @@ def merge! (s : ExplainCC α) (i j : Nat) (label : α := by exact ()) : ExplainC
 theorem addApp!_eq (hf : f < s.cc.size) (ha : a < s.cc.size) :
     s.addApp! f a = s.addApp f a hf ha := by
   simp [addApp!, hf, ha]
+
+theorem addAppNew!_eq (hf : f < s.cc.size) (ha : a < s.cc.size) :
+    s.addAppNew! f a = s.addAppNew f a hf ha := by
+  simp [addAppNew!, hf, ha]
 
 theorem addApps!_eq {args : List Nat} (hf : f < s.cc.size) (hargs : ∀ a ∈ args, a < s.cc.size) :
     s.addApps! f args = s.addApps f args hf hargs :=

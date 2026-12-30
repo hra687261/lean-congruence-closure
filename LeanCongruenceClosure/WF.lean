@@ -451,6 +451,75 @@ theorem addApp (wf : WF uf fn arg index uf.Equiv [] 0 []) (hf : f < uf.size) (ha
   case complete => exact fun _ _ h => .of_equiv (UF.equiv_push.2 h)
   case sound => exact fun _ _ h => .rel (UF.equiv_push.2 (by simpa using h))
 
+/-- Adds the application of `f` to `a`, when `other` is congruent to it. It's redundant, and still
+to merge with `other`. -/
+theorem addAppNew {other : Nat} (wf : WF uf fn arg index uf.Equiv [] 0 []) (hf : f < uf.size)
+    (ha : a < uf.size) (h : index.table[key (uf.rep f) (uf.rep a)]? = some other) :
+    WF uf.push.1 (fn.push f) (arg.push a)
+      { index with redundant := index.redundant.push true, uses := index.uses.push [] }
+      uf.push.1.Equiv [(other, uf.size)] 0 [] := by
+  have hfn := wf.fn_size
+  have harg := wf.arg_size
+  have hr := wf.redundant_size
+  have hu := wf.uses_size
+  have app g b n : App (fn.push f) (arg.push a) g b n ↔
+      App fn arg g b n ∨ g = f ∧ b = a ∧ n = uf.size := by
+    simp only [App]; grind
+  have ⟨redo, g₀, b₀, app₀, hg₀, hb₀⟩ := wf.table_app f a other h
+  have lt₀ := app₀.lt
+  constructor <;> simp only [UF.equiv_push, UF.rep_push, UF.push_size, Array.size_push, *]
+  case child_lt => have := wf.child_lt; grind
+  case pending_lt => grind
+  case todo_app => simp
+  case uses_app =>
+    intro r n h
+    have := wf.uses_app r n
+    grind
+  case mem_uses =>
+    rintro g b n (h | ⟨rfl, rfl, rfl⟩) hn c hc
+    · have := wf.mem_uses g b n h (by have := h.lt; grind) c hc
+      have := wf.rep_lt h hc
+      grind
+    · grind
+  case mem_table =>
+    rintro g b n (h' | ⟨rfl, rfl, rfl⟩) hn _
+    · exact wf.mem_table g b n h' (by have := h'.lt; grind) (by simp)
+    · grind
+  case table_app =>
+    intro g b n h
+    have ⟨h₁, g', b', h₂, h₃⟩ := wf.table_app g b n h
+    exact ⟨by have := h₂.lt; grind, g', b', .inl h₂, h₃⟩
+  case linked =>
+    rintro g b n (h | ⟨rfl, rfl, rfl⟩)
+    · have ⟨g, b, m, h₁, h₂, h₃, h₄, h₅⟩ := wf.linked g b n h
+      exact ⟨g, b, m, .inl h₁, by have := h₁.lt; grind, h₃, h₄,
+        .of_equiv (UF.equiv_push.2 h₅.equiv)⟩
+    · exact ⟨g₀, b₀, other, .inl app₀, by grind, hg₀, hb₀,
+        fun E hE _ h => hE.symm (h _ _ (.head _))⟩
+  case complete => exact fun _ _ h => .of_equiv (UF.equiv_push.2 h)
+  case sound =>
+    rintro x y (h | h)
+    · exact .rel (UF.equiv_push.2 h)
+    · simp only [List.mem_singleton, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact .congr ((app _ _ _).2 (.inl app₀)) ((app _ _ _).2 (.inr ⟨rfl, rfl, rfl⟩))
+        (.rel (UF.equiv_push.2 hg₀)) (.rel (UF.equiv_push.2 hb₀))
+/-- Then merges it with `other`, whose representative stays. -/
+theorem linkAppNew {other : Nat} (wf : WF uf fn arg index uf.Equiv [] 0 []) (hf : f < uf.size)
+    (ha : a < uf.size) (h : index.table[key (uf.rep f) (uf.rep a)]? = some other)
+    (hs : uf.push.1.IsSubst uf' uf.size (uf.rep other)) :
+    WF uf' (fn.push f) (arg.push a)
+      { index with redundant := index.redundant.push true, uses := index.uses.push [] }
+      uf'.Equiv [] 0 [] := by
+  have hu := wf.uses_size
+  have h := (wf.addAppNew hf ha h).subst hs
+    (.inr (by rw [UF.rep_push, UF.rep_push, UF.rep_outside (Nat.le_refl _)])) (by simp [hu])
+  have e : (index.uses.push []).set! uf.size [] = index.uses.push [] := by
+    apply Array.ext <;> grind
+  have e' : (index.uses.push [])[uf.size]'(by simp [hu]) = [] := by grind
+  simp only [e, e'] at h
+  exact h.of_new.finish
+
 /-! ## Range proofs -/
 
 theorem head_lt (wf : WF uf fn arg index R pending new (n :: todo)) :
