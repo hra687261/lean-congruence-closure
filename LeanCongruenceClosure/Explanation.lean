@@ -1,9 +1,10 @@
 import LeanCongruenceClosure.WF
+import Std.Data.TreeMap
 
 /-! # Explanations, and the explanation checker
 
 An explanation says why two nodes are equal. It is a list of steps, which are equalities with their
-reasons/justfications, and can be replayed without a congruence closure. `check` replays
+reasons/justifications, and can be replayed without a congruence closure. `check` replays
 explanations, and the main theorem is `check_sound`, it states what it accepts as correct. -/
 
 namespace LeanCongruenceClosure
@@ -48,31 +49,26 @@ def follow (sides? : Nat → Option (Nat × Nat)) (x : Nat) : Path → Option Na
       if (if back then r else l) = x then follow sides? (if back then l else r) path else none
     | none => none
 
-/-- The two nodes of the step `id`. -/
-def Step.sides? (steps : List Step) (id : Nat) : Option (Nat × Nat) :=
-  (steps.find? (·.id == id)).map fun s => (s.lhs, s.rhs)
-
-/-- Checks the steps, given from the last one to the first one. -/
-def checkSteps (app : Nat → Option (Nat × Nat)) (merged : Nat → Nat → Nat → Bool) :
-    List Step → Bool
-  | [] => true
-  | s :: earlier =>
-    checkSteps app merged earlier &&
+/-- Checks a step, and adds its two sides to `sides`, which has those of the earlier steps. -/
+def checkStep (app : Nat → Option (Nat × Nat)) (merged : Nat → Nat → Nat → Bool)
+    (sides : Std.TreeMap Nat (Nat × Nat)) (s : Step) : Option (Std.TreeMap Nat (Nat × Nat)) :=
+  let ok :=
     match s.reason with
     | .merge number => merged number s.lhs s.rhs
     | .congr fn arg =>
       match app s.lhs, app s.rhs with
       | some (f, a), some (g, b) =>
-        follow (Step.sides? earlier) f fn == some g &&
-        follow (Step.sides? earlier) a arg == some b
+        follow (sides[·]?) f fn == some g && follow (sides[·]?) a arg == some b
       | _, _ => false
+  if ok then some (sides.insert s.id (s.lhs, s.rhs)) else none
 
 /-- Checks that `e` proves `x = y`. `app n` is the function and the argument of the application `n`,
 and `merged k i j` says whether `i` and `j` were merged with the number `k`. -/
 def Explanation.check (e : Explanation) (app : Nat → Option (Nat × Nat))
     (merged : Nat → Nat → Nat → Bool) (x y : Nat) : Bool :=
-  let steps := e.steps.reverse
-  checkSteps app merged steps && follow (Step.sides? steps) x e.path == some y
+  match e.steps.foldlM (checkStep app merged) ∅ with
+  | some sides => follow (sides[·]?) x e.path == some y
+  | none => false
 
 /-! ## Proof -/
 
@@ -93,42 +89,40 @@ theorem follow_sound (h : ∀ id l r, sides? id = some (l, r) → Closure App R 
   | case3 => simp at hp
   | case4 => simp at hp
 
-theorem Step.mem_of_sides? {id l r : Nat} (h : Step.sides? steps id = some (l, r)) :
-    ∃ s ∈ steps, s.id = id ∧ s.lhs = l ∧ s.rhs = r := by
-  simp only [Step.sides?, Option.map_eq_some_iff, Prod.mk.injEq] at h
-  have ⟨s, h, hl, hr⟩ := h
-  exact ⟨s, List.mem_of_find?_eq_some h, by simpa using List.find?_some h, hl, hr⟩
-
-theorem checkSteps_sound (h : checkSteps app merged steps = true) :
-    ∀ s ∈ steps, Closure (fun f a n => app n = some (f, a)) (fun i j => ∃ k, merged k i j = true)
-      s.lhs s.rhs := by
-  induction steps with
-  | nil => simp
-  | cons s earlier ih =>
-    simp only [checkSteps, Bool.and_eq_true] at h
-    have ih := ih h.1
-    have sides : ∀ id l r, Step.sides? earlier id = some (l, r) → Closure _ _ l r := fun id l r h =>
-      have ⟨s, hs, _, hl, hr⟩ := Step.mem_of_sides? h
-      hl ▸ hr ▸ ih s hs
-    intro t ht
-    rcases List.mem_cons.1 ht with rfl | ht
-    · have h := h.2
-      split at h
-      · exact .rel ⟨_, h⟩
-      · split at h
+theorem checkSteps_sound {sides sides' : Std.TreeMap Nat (Nat × Nat)}
+    (hs : ∀ (id : Nat) l r, sides[id]? = some (l, r) →
+      Closure (fun f a n => app n = some (f, a)) (fun i j => ∃ k, merged k i j = true) l r)
+    (h : steps.foldlM (checkStep app merged) sides = some sides') :
+    ∀ (id : Nat) l r, sides'[id]? = some (l, r) →
+      Closure (fun f a n => app n = some (f, a)) (fun i j => ∃ k, merged k i j = true) l r := by
+  induction steps generalizing sides with
+  | nil => cases h; exact hs
+  | cons s later ih =>
+    rw [List.foldlM_cons] at h
+    have ⟨_, hc, h⟩ := Option.bind_eq_some_iff.1 h
+    refine ih (fun id l r hid => ?_) h
+    simp only [checkStep, Option.ite_none_right_eq_some, Option.some.injEq] at hc
+    obtain ⟨hc, rfl⟩ := hc
+    rw [Std.TreeMap.getElem?_insert] at hid
+    split at hid
+    · cases hid
+      split at hc
+      · exact .rel ⟨_, hc⟩
+      · split at hc
         · rename_i f a g b h₁ h₂
-          simp only [Bool.and_eq_true, beq_iff_eq] at h
-          exact .congr h₁ h₂ (follow_sound sides h.1) (follow_sound sides h.2)
-        · simp at h
-    · exact ih t ht
+          simp only [Bool.and_eq_true, beq_iff_eq] at hc
+          exact .congr h₁ h₂ (follow_sound hs hc.1) (follow_sound hs hc.2)
+        · simp at hc
+    · exact hs id l r hid
 
 /-- If `check` accepts an explanation of `x = y`, then it follows from the merged pairs, by
 equivalence and congruence. -/
 theorem Explanation.check_sound {e : Explanation} (h : e.check app merged x y = true) :
     Closure (fun f a n => app n = some (f, a)) (fun i j => ∃ k, merged k i j = true) x y := by
-  simp only [check, Bool.and_eq_true, beq_iff_eq] at h
-  refine follow_sound (fun id l r he => ?_) h.2
-  have ⟨s, hs, _, hl, hr⟩ := Step.mem_of_sides? he
-  exact hl ▸ hr ▸ checkSteps_sound h.1 s hs
+  simp only [check] at h
+  split at h
+  · rename_i sides hs
+    exact follow_sound (checkSteps_sound (by simp) hs) (by simpa using h)
+  · simp at h
 
 end LeanCongruenceClosure
