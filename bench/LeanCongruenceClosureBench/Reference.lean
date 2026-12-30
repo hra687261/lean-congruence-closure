@@ -15,6 +15,9 @@ class Ops (σ : Type) where
 @[reducible] def ccOps : Ops CC :=
   ⟨CC.empty, CC.addConst, CC.addApp!, CC.merge!, CC.same!⟩
 
+@[reducible] def explainOps : Ops (ExplainCC Unit) :=
+  ⟨ExplainCC.empty, ExplainCC.addConst, ExplainCC.addApp!, (·.merge! · ·), ExplainCC.same!⟩
+
 /-! ## The original algorithm: an array of representatives, and the nodes of each class -/
 
 structure Ref where

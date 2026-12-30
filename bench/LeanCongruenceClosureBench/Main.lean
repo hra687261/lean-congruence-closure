@@ -1,6 +1,6 @@
 import LeanCongruenceClosureBench.Workloads
 
-/-! `lake exe bench [n] [rounds]` (defaults 10⁵ and 5). Prints the minimum times, and checks that both
+/-! `lake exe bench [n] [rounds]` (defaults 10⁵ and 5). Prints the minimum times, and checks that all
 implementations give the same answers, also compared with a brute-force closure on small inputs. -/
 
 open LeanUnionFind LeanCongruenceClosure
@@ -54,6 +54,7 @@ where
 
 def impls : Array (String × (Work → IO (Nat × Nat × List Bool))) := #[
   ("cc", time (ops := ccOps)),
+  ("explain", time (ops := explainOps)),
   ("reference", time (ops := Ref.ops))]
 
 def cell (s : String) : String := "".pushn ' ' (12 - s.length) ++ s

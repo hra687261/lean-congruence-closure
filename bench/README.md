@@ -7,7 +7,7 @@ of representatives, and the list of the nodes of each class.
 taskset -c 2 lake exe bench 1000000 3   # bench [n] [rounds], defaults 10⁵ and 5
 ```
 
-It also checks that both give the same answers, and the same as a brute-force closure on 200 small random inputs.
+It also checks that all give the same answers, and the same as a brute-force closure on 200 small random inputs.
 
 | Workload | Merges |
 |---|---|
@@ -32,5 +32,8 @@ At n = 10⁶:
 |---|---|---|---|---|---|---|---|---|---|
 | this library | 230 + 243 | 272 + 186 | 128 + 241 | 120 + 148 | 210 + 528 | 62 + 21 | 164 + 542 | 195 + 939 | 197 + 1047 |
 | original | 306 + 574 | 276 + 315 | 268 + 802 | 124 + 414 | 326 + 751 | 150 + 52 | 316 + 1091 | 325 + 1671 | 297 + 1828 |
+
+With explanations (`explain`, for `ExplainCC`), compared with `CC`: adding nodes takes up to 14% longer. Merging takes up to
+21% longer at 10⁶, and at 10⁵ 34-47% longer on grid and pairs, 27% on 1 arg, and up to 13% on the others.
 
 Inputs are synthetic. Treat differences under about 15% as ties.
