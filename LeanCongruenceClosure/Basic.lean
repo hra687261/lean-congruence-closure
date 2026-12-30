@@ -68,6 +68,11 @@ def addApp (cc : CC) (f a : Nat) (hf : f < cc.size := by cc_range)
            table := cc.index.table.insert k app }
        wf := cc.wf.addApp hf ha h }, app)
 
+/-- Returns an application congruent to that of `f` to `a`, or `none` if there isn't one. Unlike
+`addApp`, it never adds a node. -/
+def lookup (cc : CC) (f a : Nat) : Option Nat :=
+  cc.index.table[key (cc.uf.rep f) (cc.uf.rep a)]?
+
 /-- `addApp` returns a node, and removes none. -/
 theorem addApp_lt (cc : CC) (f a : Nat) (hf : f < cc.size) (ha : a < cc.size) :
     (cc.addApp f a).2 < (cc.addApp f a).1.size ∧ cc.size ≤ (cc.addApp f a).1.size := by

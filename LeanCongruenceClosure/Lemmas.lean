@@ -24,6 +24,8 @@ symmetry, transitivity) and congruence (`f a = g b` if `f = g` and `a = b`).
 * `equiv_find`, `equiv_same`, `equiv_addConst`, `equiv_addApp`, `equiv_addApps`: these operations
   change no class.
 * `app_addApp_new`: the node returned by `addApp f a` is an application congruent to `f a`.
+* `lookup_isSome`, `lookup_eq_some`: `lookup f a` finds an application congruent to `f a` iff there
+  is one.
 * `addApp!_eq`, `addApps!_eq`, `find!_eq`, `merge!_eq`, `same!_eq`: in range, the
   `!` versions are the others.
 -/
@@ -131,6 +133,28 @@ theorem app_addApp_new : ∃ g b, (cc.addApp f a hf ha).1.App g b (cc.addApp f a
     | case2 => exact fun h => absurd rfl h
 
 end
+
+/-! ## `lookup` -/
+
+/-- `lookup f a` returns an application of nodes equivalent to `f` and `a`. -/
+theorem lookup_eq_some (h : cc.lookup f a = some n) :
+    ∃ g b, cc.App g b n ∧ cc.Equiv g f ∧ cc.Equiv b a :=
+  (cc.wf.table_app f a n h).2
+
+/-- `lookup f a` finds a node iff there is an application of nodes equivalent to `f` and `a`. -/
+theorem lookup_isSome : (cc.lookup f a).isSome ↔
+    ∃ g b n, cc.App g b n ∧ cc.Equiv g f ∧ cc.Equiv b a := by
+  constructor
+  · intro h
+    have ⟨n, h⟩ := Option.isSome_iff_exists.1 h
+    have ⟨g, b, h⟩ := lookup_eq_some h
+    exact ⟨g, b, n, h⟩
+  · rintro ⟨g, b, n, app, hf, ha⟩
+    have ⟨g', b', m, app', red, hf', ha', _⟩ := exists_active app
+    have h := cc.wf.mem_table g' b' m app' red (by simp)
+    rw [show cc.uf.rep g' = cc.uf.rep f from hf'.trans hf,
+      show cc.uf.rep b' = cc.uf.rep a from ha'.trans ha] at h
+    simp [lookup, h]
 
 /-- `addApps` changes no class, like `addApp`. -/
 theorem equiv_addApps {args : List Nat} (hf : f < cc.size) (hargs : ∀ a ∈ args, a < cc.size) :

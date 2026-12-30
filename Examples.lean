@@ -62,6 +62,18 @@ def b : Term String := .const "b"
 #guard entails [(f (f (f a)), a), (f (f (f (f (f a)))), a)] (f a) a
 #guard !entails [(f a, f b)] a b
 
+/-- `lookup` finds `f b` once `a = b`, though only `f a` was added. The nodes are `f = 0`, `a = 1`,
+`b = 2` and `f a = 3`. -/
+def looked : Option Nat × Option Nat :=
+  let (cc, f) := CC.empty.addConst
+  let (cc, a) := cc.addConst
+  let (cc, b) := cc.addConst
+  let (cc, _) := cc.addApp! f a
+  let before := cc.lookup f b
+  (before, (cc.merge! a b).1.lookup f b)
+
+#guard looked == (none, some 3)
+
 /-! Explanations. The merges have the labels `"h₁"` and `"h₂"`. -/
 
 /-- `f a = f b` follows from `a = c` and `b = c`. The nodes are `f = 0`, `a = 1`, `b = 2`, `c = 3`,

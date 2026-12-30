@@ -55,6 +55,7 @@ def example₁ : Bool :=
 | `cc.addConst` | the updated structure, and a new node, alone in its class |
 | `cc.addApp f a` | the updated structure, and a node equal to `f a`: an existing one if there is one, otherwise a new one |
 | `cc.addApps f [a, b]` | the same for `f a b`, i.e. `(f a) b` |
+| `cc.lookup f a` | a node equal to `f a`, or `none` if there is no such application: it adds no node |
 | `cc.merge i j` | the updated structure, and `true` if `i` and `j` were in different classes |
 | `cc.same i j` | the updated structure, and `true` if `i` and `j` are in the same class |
 | `cc.find i` | the updated structure, and the representative of `i` |
@@ -106,6 +107,7 @@ It's a separate type because the log of the merges has a cost, see [bench/](benc
 - `same` returns `true` exactly when `i` and `j` are in the same class.
 - `addApp f a` returns an application equal to `f a`. It changes no class, like `addConst`, `addApps`, `find`
   and `same`.
+- `lookup f a` returns an application equal to `f a` exactly when there is one.
 - `entails eqs s t` returns `true` exactly when `s = t` holds in every model of `eqs`.
 - `explain i j` returns an explanation exactly when `i` and `j` are equivalent, and `Explanation.check` accepts it.
 - What `Explanation.check` accepts is true: it follows from the merges, by equivalence and congruence.
