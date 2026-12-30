@@ -14,27 +14,29 @@ namespace LeanCongruenceClosure
 (`a = b ∧ b = c → a = c`). -/
 abbrev Path := List (Nat × Bool)
 
-/-- Why the two nodes of a step are equal. -/
-inductive Reason where
-  /-- They were given to `merge`, with this number. -/
-  | merge (number : Nat)
+universe u
+
+/-- Why the two nodes of a step are equal. `α` is the type of the labels given to `merge`. -/
+inductive Reason (α : Type u) where
+  /-- They were given to `merge`, with this label. -/
+  | merge (label : α)
   /-- They are applications `f a` and `g b`: `fn` proves `f = g`, and `arg` proves `a = b`. -/
   | congr (fn arg : Path)
   deriving Repr, DecidableEq
 
 /-- An equality, `lhs = rhs`, and why it holds. -/
-structure Step where
+structure Step (α : Type u) where
   /-- Unique in an explanation. It is the position of the merge in the log. -/
   id : Nat
   lhs : Nat
   rhs : Nat
-  reason : Reason
+  reason : Reason α
   deriving Repr, DecidableEq
 
 /-- Why two nodes are equal: `path` leads from one to the other. -/
-structure Explanation where
+structure Explanation (α : Type u) where
   /-- Each step uses only earlier ones. -/
-  steps : List Step
+  steps : List (Step α)
   path : Path
   deriving Repr, DecidableEq
 
@@ -50,11 +52,11 @@ def follow (sides? : Nat → Option (Nat × Nat)) (x : Nat) : Path → Option Na
     | none => none
 
 /-- Checks a step, and adds its two sides to `sides`, which has those of the earlier steps. -/
-def checkStep (app : Nat → Option (Nat × Nat)) (merged : Nat → Nat → Nat → Bool)
-    (sides : Std.TreeMap Nat (Nat × Nat)) (s : Step) : Option (Std.TreeMap Nat (Nat × Nat)) :=
+def checkStep {α : Type u} (app : Nat → Option (Nat × Nat)) (merged : α → Nat → Nat → Bool)
+    (sides : Std.TreeMap Nat (Nat × Nat)) (s : Step α) : Option (Std.TreeMap Nat (Nat × Nat)) :=
   let ok :=
     match s.reason with
-    | .merge number => merged number s.lhs s.rhs
+    | .merge label => merged label s.lhs s.rhs
     | .congr fn arg =>
       match app s.lhs, app s.rhs with
       | some (f, a), some (g, b) =>
@@ -63,17 +65,18 @@ def checkStep (app : Nat → Option (Nat × Nat)) (merged : Nat → Nat → Nat 
   if ok then some (sides.insert s.id (s.lhs, s.rhs)) else none
 
 /-- Checks that `e` proves `x = y`. `app n` is the function and the argument of the application `n`,
-and `merged k i j` says whether `i` and `j` were merged with the number `k`. -/
-def Explanation.check (e : Explanation) (app : Nat → Option (Nat × Nat))
-    (merged : Nat → Nat → Nat → Bool) (x y : Nat) : Bool :=
+and `merged l i j` says whether `i` and `j` were merged with the label `l`. -/
+def Explanation.check {α : Type u} (e : Explanation α) (app : Nat → Option (Nat × Nat))
+    (merged : α → Nat → Nat → Bool) (x y : Nat) : Bool :=
   match e.steps.foldlM (checkStep app merged) ∅ with
   | some sides => follow (sides[·]?) x e.path == some y
   | none => false
 
 /-! ## Proof -/
 
-variable {sides? : Nat → Option (Nat × Nat)} {App : Nat → Nat → Nat → Prop} {R : Nat → Nat → Prop}
-  {app : Nat → Option (Nat × Nat)} {merged : Nat → Nat → Nat → Bool} {steps : List Step}
+variable {α : Type u} {sides? : Nat → Option (Nat × Nat)} {App : Nat → Nat → Nat → Prop}
+  {R : Nat → Nat → Prop}
+  {app : Nat → Option (Nat × Nat)} {merged : α → Nat → Nat → Bool} {steps : List (Step α)}
   {x y : Nat} {path : Path}
 
 theorem follow_sound (h : ∀ id l r, sides? id = some (l, r) → Closure App R l r)
@@ -91,10 +94,10 @@ theorem follow_sound (h : ∀ id l r, sides? id = some (l, r) → Closure App R 
 
 theorem checkSteps_sound {sides sides' : Std.TreeMap Nat (Nat × Nat)}
     (hs : ∀ (id : Nat) l r, sides[id]? = some (l, r) →
-      Closure (fun f a n => app n = some (f, a)) (fun i j => ∃ k, merged k i j = true) l r)
+      Closure (fun f a n => app n = some (f, a)) (fun i j => ∃ l, merged l i j = true) l r)
     (h : steps.foldlM (checkStep app merged) sides = some sides') :
     ∀ (id : Nat) l r, sides'[id]? = some (l, r) →
-      Closure (fun f a n => app n = some (f, a)) (fun i j => ∃ k, merged k i j = true) l r := by
+      Closure (fun f a n => app n = some (f, a)) (fun i j => ∃ l, merged l i j = true) l r := by
   induction steps generalizing sides with
   | nil => cases h; exact hs
   | cons s later ih =>
@@ -117,8 +120,8 @@ theorem checkSteps_sound {sides sides' : Std.TreeMap Nat (Nat × Nat)}
 
 /-- If `check` accepts an explanation of `x = y`, then it follows from the merged pairs, by
 equivalence and congruence. -/
-theorem Explanation.check_sound {e : Explanation} (h : e.check app merged x y = true) :
-    Closure (fun f a n => app n = some (f, a)) (fun i j => ∃ k, merged k i j = true) x y := by
+theorem Explanation.check_sound {e : Explanation α} (h : e.check app merged x y = true) :
+    Closure (fun f a n => app n = some (f, a)) (fun i j => ∃ l, merged l i j = true) x y := by
   simp only [check] at h
   split at h
   · rename_i sides hs
