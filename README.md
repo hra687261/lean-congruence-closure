@@ -125,12 +125,17 @@ The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean
   up to 1.6x faster at 10⁶ nodes, and no faster at 10⁵.
 - **N-ary applications:** store `f a b` as one node instead of currying it, as many SMT solvers do (e.g. Z3, Yices 2 and
   OpenSMT).
+- **Shorter explanations:** after merging `a b`, `b c`, `c d` and then `a d`, `explain a d` uses the first three merges
+  instead of the last one (cf. [[2]](#references)).
 
 ## References
 
 1. Robert Nieuwenhuis and Albert Oliveras. *Fast Congruence Closure and Extensions*. Information and Computation 205(4),
    2007. [doi:10.1016/j.ic.2006.08.009](https://doi.org/10.1016/j.ic.2006.08.009),
    [PDF](https://www.cs.upc.edu/~oliveras/IC.pdf)
+2. Oliver Flatt, Samuel Coward, Max Willsey, Zachary Tatlock and Pavel Panchekha. *Small Proofs from Congruence
+   Closure*. FMCAD 2022. [doi:10.34727/2022/isbn.978-3-85448-053-2_13](https://doi.org/10.34727/2022/isbn.978-3-85448-053-2_13),
+   [arXiv:2209.03398](https://arxiv.org/abs/2209.03398)
 
 ## License
 
