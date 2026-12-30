@@ -67,7 +67,7 @@ namespace ExplainCC
 
 variable {α : Type u}
 
-/-- Like `CC.propagate`: merges the classes of each pair in `pending`, and of the applications that
+/-- Merges the classes of each pair in `pending`, and of the applications that
     become congruent. It also writes each merge to the log. `label` is that of the first pair of
     `pending`, if it's not a congruence. -/
 def propagate {R : Nat → Nat → Prop} (uf : UF) (fn arg : Array Nat) (index : Index) (log : Log α)
@@ -107,8 +107,8 @@ termination_by (uf.numClasses, pending.length)
 /-- The structure with no nodes. -/
 def empty : ExplainCC α := ⟨.empty, ⟨#[], #[]⟩, .empty⟩
 
-/-- Like `CC.addConst`: adds a constant, alone in its class, and returns the new node. As in the
-    other operations, the structure is taken apart first, so that its arrays are updated in place. -/
+/-- Adds a constant, alone in its class, and returns the new node. As in the other
+    operations, the structure is taken apart first, so that its arrays are updated in place. -/
 def addConst (s : ExplainCC α) : ExplainCC α × Nat :=
   match s with
   | ⟨cc, ⟨time, links⟩, wf⟩ =>
@@ -124,7 +124,7 @@ theorem _root_.LeanCongruenceClosure.CC.addApp_uf (cc : CC) (f a : Nat) (hf : f 
   | case1 => exact .inl rfl
   | case2 => exact .inr rfl
 
-/-- Like `CC.addApp`: returns a node equal to the application of `f` to `a`. It may be an existing
+/-- Returns a node equal to the application of `f` to `a`. It may be an existing
     `g b`, with `f = g` and `a = b`.
     Call `explain` on `f` and `g`, and on `a` and `b`, to know why. -/
 def addApp (s : ExplainCC α) (f a : Nat) (hf : f < s.cc.size := by cc_range)
@@ -147,14 +147,14 @@ def addApp (s : ExplainCC α) (f a : Nat) (hf : f < s.cc.size := by cc_range)
             rw [ite_eq_right this, h']
             exact wf.push app }, node)
 
-/-- Like `CC.find`: returns the representative of the class of `i`. -/
+/-- Returns the representative of the class of `i`. -/
 def find (s : ExplainCC α) (i : Nat) (hi : i < s.cc.size := by cc_range) : ExplainCC α × Nat :=
   match s, hi with
   | ⟨cc, log, wf⟩, hi =>
     let r := cc.find i
     (⟨r.1, log, wf.mono (UF.find_size ..) (fun _ => UF.rep_find hi) fun _ _ _ => id⟩, r.2)
 
-/-- Like `CC.same`: whether `i` and `j` are in the same class. -/
+/-- Whether `i` and `j` are in the same class. -/
 def same (s : ExplainCC α) (i j : Nat) (hi : i < s.cc.size := by cc_range)
     (hj : j < s.cc.size := by cc_range) : ExplainCC α × Bool :=
   match s, hi, hj with
@@ -162,7 +162,7 @@ def same (s : ExplainCC α) (i j : Nat) (hi : i < s.cc.size := by cc_range)
     let r := cc.same i j
     (⟨r.1, log, wf.mono (UF.same_size hi hj) (fun _ => UF.rep_same hi hj) fun _ _ _ => id⟩, r.2)
 
-/-- Like `CC.merge`: merges the classes of `i` and `j`, and of the applications that become
+/-- Merges the classes of `i` and `j`, and of the applications that become
     congruent. Returns `true` iff `i` and `j` were in different classes.
     `label` says why `i = j`: it's the reason given by the explanations that use this merge. -/
 def merge (s : ExplainCC α) (i j : Nat) (label : α := by exact ())
@@ -322,7 +322,7 @@ end
 
 /-! ## Several arguments -/
 
-/-- Like `CC.addApps`: applies `f` to `args`, one at a time. `addApps f [a, b]` returns a node equal
+/-- Applies `f` to `args`, one at a time. `addApps f [a, b]` returns a node equal
 to `(f a) b`. -/
 def addApps (s : ExplainCC α) (f : Nat) (args : List Nat) (hf : f < s.cc.size := by cc_range)
     (hargs : ∀ a ∈ args, a < s.cc.size := by cc_range) : ExplainCC α × Nat :=
