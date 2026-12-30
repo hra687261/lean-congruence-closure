@@ -550,6 +550,225 @@ theorem check_explain (wf : log.WF uf fn arg)
   have hp := h₃.follow hp fun i hi => h₄ i (mem.2 hi)
   simp [explain, Explanation.check, h₁, h₂, hp]
 
+/-! ### Later merges don't change the explanations -/
+
+/-- `log'` is `log` with more links, and maybe more nodes. -/
+structure Le (log log' : Log α) : Prop where
+  link : ∀ (e : Nat) l, log.links[e]? = some l → log'.links[e]? = some l
+  time : ∀ x, log.timeOf x ≠ 0 → log'.timeOf x = log.timeOf x
+  /-- Representatives are replaced later. -/
+  time_zero : ∀ x, log.timeOf x = 0 → log'.timeOf x = 0 ∨ log.links.size < log'.timeOf x
+
+theorem Le.refl : log.Le log := ⟨fun _ _ => id, fun _ _ => rfl, fun _ => .inl⟩
+
+theorem Le.size_le {log' : Log α} (h : log.Le log') : log.links.size ≤ log'.links.size := by
+  apply Nat.le_of_not_lt
+  intro hlt
+  have := links_lt (h.link _ _ (Array.getElem?_eq_getElem hlt))
+  omega
+
+theorem Le.trans {log' log'' : Log α} (h : log.Le log') (h' : log'.Le log'') : log.Le log'' where
+  link e l hl := h'.link e l (h.link e l hl)
+  time x hx := by rw [h'.time x (by rwa [h.time x hx]), h.time x hx]
+  time_zero x hx := by
+    have := h.size_le
+    rcases h.time_zero x hx with h₁ | h₁
+    · rcases h'.time_zero x h₁ with h₂ | h₂
+      · exact .inl h₂
+      · exact .inr (by omega)
+    · exact .inr (by rw [h'.time x (by omega)]; exact h₁)
+
+theorem Le.push_node : log.Le { log with time := log.time.push 0 } := by
+  have time x : timeOf { log with time := log.time.push 0 } x = log.timeOf x := by
+    simp only [timeOf, Array.getD_eq_getD_getElem?, Array.getElem?_push]
+    grind
+  exact ⟨fun _ _ => id, fun x _ => time x, fun x h => .inl ((time x).trans h)⟩
+
+theorem Le.push_link (h : log.timeOf old = 0) : log.Le (log.push old link) where
+  link e l hl := by
+    have := links_lt hl
+    simp only [push, Array.getElem?_push]
+    grind
+  time x hx := by
+    simp only [timeOf, push, Array.getD_eq_getD_getElem?, Array.set!_eq_setIfInBounds,
+      Array.getElem?_setIfInBounds] at *
+    grind
+  time_zero x hx := by
+    simp only [timeOf, push, Array.getD_eq_getD_getElem?, Array.set!_eq_setIfInBounds,
+      Array.getElem?_setIfInBounds] at *
+    grind
+
+namespace WF
+
+variable {log' : Log α}
+
+theorem meet_eq (wf : log.WF uf fn arg) (le : log.Le log') {last : Nat} (hne : x ≠ y)
+    (h : log.Join k x y) : log'.meet last x y = log.meet last x y := by
+  -- the first step up from a replaced node
+  have up (z : Nat) (hz : log.timeOf z ≠ 0) : ∃ l, log.links[log.timeOf z - 1]? = some l ∧
+      log'.links[log.timeOf z - 1]? = some l ∧
+      ∀ r, log.Climb k z r → z = r ∨ log.Climb k l.parent r := by
+    have ⟨l, hl, _⟩ := wf.time_lt z (log.timeOf z - 1) (by omega)
+    exact ⟨l, hl, le.link _ _ hl, fun r h => (h.up (by omega) hl).imp_right (·.2)⟩
+  have time := le.time
+  have zero := le.time_zero
+  have size := le.size_le
+  fun_induction meet log last x y with
+  | case1 last x t hlt parent t' ht =>
+    have ⟨l, hl, hl', _⟩ := up x ht.1
+    have := time x ht.1
+    have := zero parent
+    have := time parent
+    rw [meet]
+    grind
+  | case2 last x y t t' ht hlt parent hp ih =>
+    have ⟨l, hl, hl', hup⟩ := up x ht.1
+    have ⟨r, hx, hy⟩ := h
+    have cy := wf.climb_time hy
+    have := time x ht.1
+    have := zero y
+    have := time y
+    have hl : l.parent = parent := by grind
+    have ih := ih hp ⟨r, hl ▸ (hup r hx).resolve_left (by grind), hy⟩
+    rw [meet]
+    grind
+  | case3 last x y t t' ht hlt =>
+    have ⟨l, hl, hl', _⟩ := up x ht.1
+    have := links_lt hl
+    have := time x ht.1
+    have := zero y
+    have := time y
+    rw [meet]
+    grind
+  | case4 last y t' ht' hlt parent t ht =>
+    have ⟨l, hl, hl', _⟩ := up y ht'
+    have := time y ht'
+    have := zero parent
+    have := time parent
+    rw [meet]
+    grind
+  | case5 last x y t t' ht ht' hlt parent hp ih =>
+    have ⟨l, hl, hl', hup⟩ := up y ht'
+    have ⟨r, hx, hy⟩ := h
+    have cx := wf.climb_time hx
+    have := wf.time_inj x y
+    have := time y ht'
+    have := zero x
+    have := time x
+    have hl : l.parent = parent := by grind
+    have ih := ih (Ne.symm hp) ⟨r, hx, hl ▸ (hup r hy).resolve_left (by grind)⟩
+    rw [meet]
+    grind
+  | case6 last x y t t' ht ht' hlt =>
+    have ⟨l, hl, hl', _⟩ := up y ht'
+    have := links_lt hl
+    have := time y ht'
+    have := zero x
+    have := time x
+    rw [meet]
+    grind
+  | case7 last x y t t' ht ht' =>
+    have ⟨r, hx, hy⟩ := h
+    exact absurd ((hx.root (by grind)).trans (hy.root (by grind)).symm) hne
+
+theorem path_eq (wf : log.WF uf fn arg) (le : log.Le log') {rest : Path} (h : log.Join k x y)
+    (hk : k ≤ k') : log'.path k' x y rest = log.path k x y rest := by
+  induction k using Nat.strongRecOn generalizing x y k' rest with
+  | _ k ih =>
+  rw [path, path]
+  split
+  · rfl
+  · rename_i hne
+    have ⟨e, b, l, old, h₁, h₂, _, h₃, h₄, h₅, h₆⟩ :=
+      wf.meet_spec (last := 0) hne h (by omega) (by omega)
+    have hlt := links_lt h₃
+    have hlt' := links_lt (le.link _ _ h₃)
+    have hl : log.links[e] = l := by grind
+    have hl' : log'.links[e] = l := by have := le.link _ _ h₃; grind
+    have hk' : e < k' := by omega
+    have ⟨⟨old', g₁, g₂, g₃⟩, _⟩ := wf.link e l h₃
+    obtain rfl := wf.time_inj old old' (by omega) (by omega)
+    simp only [wf.meet_eq le hne h, h₁, h₂, hk', hlt, hlt', and_self, dite_true, hl, hl']
+    have eq {x y rest} (h : log.Join e x y) : log'.path e x y rest = log.path e x y rest :=
+      ih e h₂ h (Nat.le_refl e)
+    cases b <;> cases hb : l.rhsReplaced <;> simp only [hb, reduceCtorEq, ite_true, ite_false,
+      Bool.false_eq_true] at h₅ h₆ g₂ g₃ ⊢
+    · rw [eq ⟨_, h₆, g₃⟩, eq ⟨_, g₂, h₅⟩]
+    · rw [eq ⟨_, h₆, g₃⟩, eq ⟨_, g₂, h₅⟩]
+    · rw [eq ⟨_, h₅, g₂⟩, eq ⟨_, g₃, h₆⟩]
+    · rw [eq ⟨_, h₅, g₂⟩, eq ⟨_, g₃, h₆⟩]
+
+theorem step_eq {fn' arg' : Array Nat} (wf : log.WF uf fn arg) (le : log.Le log')
+    (happ : ∀ f a n, App fn arg f a n → App fn' arg' f a n) (hl : log.links[e]? = some link) :
+    log'.step fn' arg' e link = log.step fn arg e link := by
+  cases hn : link.label with
+  | some => simp [step, hn]
+  | none =>
+    have ⟨f, a, g, b, h₁, h₂, j₁, j₂⟩ := (wf.link e _ hl).2 hn
+    have h₁' := happ _ _ _ h₁
+    have h₂' := happ _ _ _ h₂
+    simp [step, hn, Array.getD_eq_getD_getElem?, h₁.1, h₁.2.1, h₂.1, h₂.2.1, h₁'.1, h₁'.2.1,
+      h₂'.1, h₂'.2.1, wf.path_eq le j₁ (Nat.le_refl e), wf.path_eq le j₂ (Nat.le_refl e)]
+/-- A congruence uses only earlier links. -/
+theorem step_lt {p q : Path} (wf : log.WF uf fn arg) (hl : log.links[e]? = some link)
+    (h : (log.step fn arg e link).reason = .congr p q) :
+    ∀ i, i ∈ p.map (·.1) ∨ i ∈ q.map (·.1) → i < e ∧ i < log.links.size := by
+  cases hn : link.label with
+  | some => simp [step, hn] at h
+  | none =>
+    have ⟨f, a, g, b, h₁, h₂, j₁, j₂⟩ := (wf.link e _ hl).2 hn
+    simp only [step, hn, Array.getD_eq_getD_getElem?, h₁.1, h₁.2.1, h₂.1, h₂.2.1,
+      Option.getD_some, Reason.congr.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    intro i hi
+    rcases hi with hi | hi
+    · exact follow_lt (wf.path_spec (z := g) j₁ (Nat.le_refl e) rfl) i hi
+    · exact follow_lt (wf.path_spec (z := b) j₂ (Nat.le_refl e) rfl) i hi
+
+theorem collect_eq {fn' arg' : Array Nat} {todo : Std.TreeSet Nat} {steps : List (Step α)}
+    (wf : log.WF uf fn arg) (le : log.Le log')
+    (happ : ∀ f a n, App fn arg f a n → App fn' arg' f a n)
+    (h : ∀ e ∈ todo, e < k ∧ e < log.links.size) (hk : k ≤ k') :
+    log'.collect fn' arg' k' todo steps = log.collect fn arg k todo steps := by
+  fun_induction collect log fn arg k todo steps generalizing k' with
+  | case1 k todo steps hmax => rw [collect]; simp only [hmax]
+  | case2 k todo steps e hmax he s todo₁ todo₂ ih =>
+    have ⟨mem, max⟩ := Std.TreeSet.max?_eq_some_iff_mem_and_forall.1 hmax
+    have hl : log.links[e]? = some log.links[e] := Array.getElem?_eq_getElem he.2
+    have hlt := links_lt (le.link _ _ hl)
+    have hl' : log'.links[e] = log.links[e] := by have := le.link _ _ hl; grind
+    have lt {i} (hi : i ∈ todo₁) : i < e ∧ i < log.links.size := by
+      simp only [todo₁, Std.TreeSet.mem_erase, ne_eq, Nat.compare_eq_eq] at hi
+      have := max i hi.2
+      rw [Nat.isLE_compare] at this
+      exact ⟨by omega, (h i hi.2).2⟩
+    have lt₂ : ∀ i ∈ todo₂, i < e ∧ i < log.links.size := by
+      intro i hi
+      cases hr : s.reason with
+      | merge => simp only [todo₂, hr] at hi; exact lt hi
+      | congr p q =>
+        simp only [todo₂, hr, Std.TreeSet.mem_insertMany_list, List.contains_iff_mem,
+          or_assoc] at hi
+        exact hi.elim lt (wf.step_lt hl hr i)
+    rw [collect]
+    have : e < k' := by omega
+    simp only [hmax, this, hlt, and_self, dite_true, hl', wf.step_eq le happ hl]
+    exact ih lt₂ (Nat.le_refl e)
+  | case3 k todo steps e hmax he =>
+    exact absurd (h e (Std.TreeSet.max?_eq_some_iff_mem_and_forall.1 hmax).1) he
+
+/-- Later merges and nodes don't change the explanation of nodes that were already equivalent. -/
+theorem explain_eq {fn' arg' : Array Nat} (wf : log.WF uf fn arg) (le : log.Le log')
+    (happ : ∀ f a n, App fn arg f a n → App fn' arg' f a n) (h : uf.Equiv x y) :
+    log'.explain fn' arg' x y = log.explain fn arg x y := by
+  have hp := wf.path_spec (z := y) (rest := []) (wf.join h) (Nat.le_refl _) rfl
+  simp only [explain, wf.path_eq le (wf.join h) le.size_le]
+  rw [wf.collect_eq le happ (fun i hi => ?_) le.size_le]
+  rw [Std.TreeSet.mem_ofList, List.contains_iff_mem] at hi
+  exact follow_lt hp i hi
+
+end WF
+
 end Log
 
 end LeanCongruenceClosure

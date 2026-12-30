@@ -109,6 +109,7 @@ It's a separate type because the log of the merges has a cost, see [bench/](benc
 - `entails eqs s t` returns `true` exactly when `s = t` holds in every model of `eqs`.
 - `explain i j` returns an explanation exactly when `i` and `j` are equivalent, and `Explanation.check` accepts it.
 - What `Explanation.check` accepts is true: it follows from the merges, by equivalence and congruence.
+- Once two nodes are equivalent, their explanation never changes.
 
 The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean) and of
 [ExplainCC.lean](LeanCongruenceClosure/ExplainCC.lean), and at the end of
@@ -126,7 +127,8 @@ The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean
 - **N-ary applications:** store `f a b` as one node instead of currying it, as many SMT solvers do (e.g. Z3, Yices 2 and
   OpenSMT).
 - **Shorter explanations:** after merging `a b`, `b c`, `c d` and then `a d`, `explain a d` uses the first three merges
-  instead of the last one (cf. [[2]](#references)).
+  instead of the last one (cf. [[2]](#references)). (Currently, explanations found by `explain` never
+  change, so either that would have to change or we need a separate function)
 
 ## References
 

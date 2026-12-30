@@ -13,7 +13,9 @@ the log. `s.explain x y` returns the steps that prove `x = y`.
   `Lemmas.lean` apply to `s.cc`.
 * `explain_isSome`: `explain x y` returns an explanation iff `x` and `y` are equivalent.
 * `check_explain`: `Explanation.check` accepts it.
-* `merged_merge`: the merges in an explanation were really made, with these labels. -/
+* `merged_merge`: the merges in an explanation were really made, with these labels.
+* `explain_merge`, `explain_addApp`, etc.: once two nodes are equivalent, their explanation never
+  changes. -/
 
 namespace LeanCongruenceClosure
 
@@ -355,6 +357,65 @@ theorem merged_addApps {args : List Nat} (hf : f < s.cc.size) (hargs : ∀ a ∈
     have := merged_addApp (x := x) (y := y) (m := m) hf ha
     rw [h] at this
     exact ih.trans this
+
+/-! ## Later operations don't change the explanations -/
+
+theorem propagate_le {R : Nat → Nat → Prop} {uf : UF} {fn arg : Array Nat} {index : Index}
+    {log : Log α} {label : Option α} {pending : List (Nat × Nat)}
+    {wf : WF uf fn arg index R pending 0 []} {hlog : log.WF uf fn arg}
+    {hp : ∀ i j, (i, j) ∈ pending →
+      Log.Congruent uf.Equiv fn arg i j ∨ label ≠ none ∧ pending = [(i, j)]} :
+    log.Le (propagate uf fn arg index log label pending wf hlog hp).1.2.2 := by
+  fun_induction propagate uf fn arg index log label pending wf hlog hp with
+  | case1 => exact .refl
+  | case2 =>
+    rename_i h _ _ ih
+    simp only [h, dite_true]
+    exact ih
+  | case3 =>
+    rename_i log _ hlog _ _ _ _ _ _ _ _ h rep₁ uf' old new h' _ _ _ todo uses log' _ index pending'
+      wf hr _ _ _ ih
+    have hij := (UF.linkGetSubst_eq h').2
+    obtain ⟨rfl, h'⟩ := Prod.ext_iff.1 h'
+    obtain ⟨rfl, rfl⟩ := Prod.ext_iff.1 h'
+    simp only [todo, uses] at hr
+    simp only [h, dite_false, hr]
+    refine .trans (.push_link ?_) ih
+    rcases hij with hij | hij <;> rw [(Prod.ext_iff.1 hij).1] <;>
+      exact hlog.time_rep _
+
+theorem explain_le {s' : ExplainCC α} (le : s.log.Le s'.log)
+    (happ : ∀ f a n, s.cc.App f a n → s'.cc.App f a n) (h : s.cc.Equiv x y)
+    (h' : s'.cc.Equiv x y) : s'.explain x y = s.explain x y := by
+  simp only [CC.Equiv, UF.Equiv] at h h'
+  simp only [explain, h, h', ite_true, s.wf.explain_eq le happ h]
+
+theorem explain_addConst (h : s.cc.Equiv x y) : s.addConst.1.explain x y = s.explain x y :=
+  explain_le .push_node (fun _ _ _ => CC.app_addConst.2) h (CC.equiv_addConst.2 h)
+
+theorem explain_addApp (hf : f < s.cc.size) (ha : a < s.cc.size) (h : s.cc.Equiv x y) :
+    (s.addApp f a hf ha).1.explain x y = s.explain x y := by
+  refine explain_le ?_ (fun _ _ _ h => (CC.app_addApp hf ha).2 (.inl h)) h
+    ((CC.equiv_addApp hf ha).2 h)
+  simp only [addApp]
+  split
+  · exact .refl
+  · exact .push_node
+
+theorem explain_find (hi : i < s.cc.size) (h : s.cc.Equiv x y) :
+    (s.find i hi).1.explain x y = s.explain x y :=
+  explain_le .refl (fun _ _ _ => id) h ((CC.equiv_find hi).2 h)
+
+theorem explain_same (hi : i < s.cc.size) (hj : j < s.cc.size) (h : s.cc.Equiv x y) :
+    (s.same i j hi hj).1.explain x y = s.explain x y :=
+  explain_le .refl (fun _ _ _ => id) h ((CC.equiv_same hi hj).2 h)
+
+/-- So explaining `x = y` never uses a merge made after `x` and `y` became equivalent. -/
+theorem explain_merge (hi : i < s.cc.size) (hj : j < s.cc.size) (h : s.cc.Equiv x y) :
+    (s.merge i j label hi hj).1.explain x y = s.explain x y := by
+  refine explain_le propagate_le (fun _ _ _ => id) h ?_
+  rw [merge_cc]
+  exact (CC.equiv_merge hi hj).2 (.rel (.inl h))
 
 /-! ## Range checked at run time
 
