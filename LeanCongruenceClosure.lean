@@ -1,5 +1,5 @@
 import LeanCongruenceClosure.Basic
-import LeanCongruenceClosure.Explain
+import LeanCongruenceClosure.ExplainCC
 import LeanCongruenceClosure.Explanation
 import LeanCongruenceClosure.Lemmas
 import LeanCongruenceClosure.Log

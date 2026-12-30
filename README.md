@@ -111,7 +111,7 @@ It's a separate type because the log of the merges has a cost, see [bench/](benc
 - What `Explanation.check` accepts is true: it follows from the merges, by equivalence and congruence.
 
 The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean) and of
-[Explain.lean](LeanCongruenceClosure/Explain.lean), and at the end of
+[ExplainCC.lean](LeanCongruenceClosure/ExplainCC.lean), and at the end of
 [Term.lean](LeanCongruenceClosure/Term.lean). Time complexity isn't proved, and neither is `classes`.
 
 ## Performance
