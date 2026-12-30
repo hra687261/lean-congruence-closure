@@ -61,3 +61,45 @@ def b : Term String := .const "b"
 #guard entails [(a, b)] (f a) (f b)
 #guard entails [(f (f (f a)), a), (f (f (f (f (f a)))), a)] (f a) a
 #guard !entails [(f a, f b)] a b
+
+/-! Explanations. The merges have the labels `"h₁"` and `"h₂"`. -/
+
+/-- `f a = f b` follows from `a = c` and `b = c`. The nodes are `f = 0`, `a = 1`, `b = 2`, `c = 3`,
+`f a = 4` and `f b = 5`. -/
+def explained : ExplainCC String :=
+  let (s, f) := (ExplainCC.empty : ExplainCC String).addConst
+  let (s, a) := s.addConst
+  let (s, b) := s.addConst
+  let (s, c) := s.addConst
+  let (s, _) := s.addApp! f a
+  let (s, _) := s.addApp! f b
+  let (s, _) := s.merge! a c "h₁"
+  (s.merge! b c "h₂").1
+
+def why : Explanation String where
+  steps := [
+    { id := 0, lhs := 1, rhs := 3, reason := .merge "h₁" },
+    { id := 1, lhs := 2, rhs := 3, reason := .merge "h₂" },
+    -- the functions are the same node, and `b = c` then `c = a` for the arguments
+    { id := 2, lhs := 5, rhs := 4, reason := .congr [] [(1, false), (0, true)] }]
+  path := [(2, true)]
+
+#guard explained.explain 4 5 == some why
+#guard explained.explain 0 1 == none
+
+/-- The applications, and the merges. -/
+def apps (n : Nat) : Option (Nat × Nat) := [(4, 0, 1), (5, 0, 2)].lookup n
+def merges (label : String) (i j : Nat) : Bool :=
+  [("h₁", 1, 3), ("h₂", 2, 3)].contains (label, i, j)
+
+-- the kernel can run the checker
+example : why.check apps merges 4 5 := by decide +kernel
+
+/-- Without labels: `merge!` is used as in `CC`. -/
+def unlabeled : ExplainCC Unit :=
+  let (s, a) := (ExplainCC.empty : ExplainCC Unit).addConst
+  let (s, b) := s.addConst
+  (s.merge! a b).1
+
+#guard unlabeled.explain 0 1 ==
+  some { steps := [{ id := 0, lhs := 0, rhs := 1, reason := .merge () }], path := [(0, false)] }
