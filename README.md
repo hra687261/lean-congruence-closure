@@ -68,6 +68,37 @@ def example₁ : Bool :=
 - **Speed:** use only the returned structure after each operation. If the old one is still used later, the result is
   correct, but Lean has to copy whole arrays instead of updating them in place.
 
+### Explanations
+
+`ExplainCC` has the same operations as `CC`, and can also say why two nodes are equal.
+Each `merge a b` adds the equality `a = b`, with a label of any type to identify it in the explanations
+(the name of a hypothesis, a rule, a proof ...).
+
+Here, it's a `String`:
+
+```lean
+def example₂ : Option (Explanation String) :=
+  let (s, f)  := (ExplainCC.empty : ExplainCC String).addConst
+  let (s, a)  := s.addConst
+  let (s, b)  := s.addConst
+  let (s, fa) := s.addApp! f a
+  let (s, fb) := s.addApp! f b
+  let (s, _)  := s.merge! a b "h"
+  s.explain fa fb
+
+#eval example₂
+-- step 0: `a = b`, by the merge `"h"`
+-- step 1: `f b = f a`, by congruence, where the arguments are equal by step 0
+```
+
+Labels are optional. With `ExplainCC Unit`, you write `s.merge! a b`, and the explanations only give the nodes of each
+equality. If you don't need explanations, use `CC`, which is faster.
+
+Each step uses only earlier ones, so an explanation can be replayed without a congruence closure.
+`Explanation.check` does it, and Lean's kernel can run it (see [Examples.lean](Examples.lean)).
+
+It's a separate type because the log of the merges has a cost, see [bench/](bench/). `CC` doesn't pay for it.
+
 ## What is proved
 
 - Every operation terminates and keeps the structure valid.
@@ -76,8 +107,11 @@ def example₁ : Bool :=
 - `addApp f a` returns an application equal to `f a`. It changes no class, like `addConst`, `addApps`, `find`
   and `same`.
 - `entails eqs s t` returns `true` exactly when `s = t` holds in every model of `eqs`.
+- `explain i j` returns an explanation exactly when `i` and `j` are equivalent, and `Explanation.check` accepts it.
+- What `Explanation.check` accepts is true: it follows from the merges, by equivalence and congruence.
 
-The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean), and at the end of
+The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean) and of
+[Explain.lean](LeanCongruenceClosure/Explain.lean), and at the end of
 [Term.lean](LeanCongruenceClosure/Term.lean). Time complexity isn't proved, and neither is `classes`.
 
 ## Performance
@@ -91,7 +125,6 @@ The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean
   up to 1.6x faster at 10⁶ nodes, and no faster at 10⁵.
 - **N-ary applications:** store `f a b` as one node instead of currying it, as many SMT solvers do (e.g. Z3, Yices 2 and
   OpenSMT).
-- **Explanations:** which merges imply that two nodes are equal.
 
 ## References
 
