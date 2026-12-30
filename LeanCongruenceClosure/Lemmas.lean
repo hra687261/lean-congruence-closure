@@ -13,6 +13,7 @@ symmetry, transitivity) and congruence (`f a = g b` if `f = g` and `a = b`).
 * `exists_active`: every application is congruent to one that isn't redundant (maybe itself), so
   redundant applications can be skipped.
 * `mem_uses`: `uses` has all the applications that aren't redundant.
+* `app_of_mem_uses`: `uses` has only applications.
 * `equiv_merge`: after `merge i j`, two nodes are equivalent iff it follows from the old classes and
   `i = j`.
 * `merge_snd`: `merge` returns `true` iff `i` and `j` weren't equivalent.
@@ -66,6 +67,10 @@ theorem mem_uses (h : cc.App f a n) (red : cc.index.redundant[n]! = false) :
     n ∈ cc.index.uses[cc.uf.rep f]! ∧ n ∈ cc.index.uses[cc.uf.rep a]! := by
   have := cc.wf.mem_uses f a n h red
   grind
+
+/-- `uses` has only applications. -/
+theorem app_of_mem_uses {r : Nat} (h : n ∈ cc.index.uses[r]!) : ∃ f a, cc.App f a n :=
+  cc.wf.uses_app r n h
 
 /-! ## `empty` and `addConst` -/
 
