@@ -78,6 +78,16 @@ def Denotes (s : TermCC α) : Term α → Nat → Prop
 /-- Constants are nodes. -/
 def Valid (s : TermCC α) : Prop := ∀ (c : α) n, s.consts[c]? = some n → n < s.cc.size
 
+/-- What the nodes are. -/
+structure WF (s : TermCC α) : Prop where
+  valid : s.Valid
+  /-- A node is a constant or an application. -/
+  node : ∀ n < s.cc.size, (∃ c : α, s.consts[c]? = some n) ∨ ∃ f a, s.cc.App f a n
+  /-- Not both. -/
+  not_app : ∀ (c : α) n, s.consts[c]? = some n → ∀ f a, ¬ s.cc.App f a n
+  /-- Two constants have two nodes. -/
+  inj : ∀ (c d : α) n, s.consts[c]? = some n → s.consts[d]? = some n → c = d
+
 /-- `s'` knows everything that `s` does. -/
 structure Le (s s' : TermCC α) : Prop where
   size : s.cc.size ≤ s'.cc.size
@@ -187,6 +197,18 @@ theorem model_eval : ∀ {t : Term α} {n}, s.Denotes t n → s.model.eval t = s
     simp only [model, h, dite_true]
     exact congrArg some ((CC.equiv_congr h₅ h₁ h₆ h₇).trans h₄)
 
+/-- `WF` still holds after operations on `cc`, if they only add applications. -/
+theorem WF.with_cc (wf : s.WF) {cc : CC} (size : s.cc.size ≤ cc.size)
+    (app : ∀ f a n, n < s.cc.size → (cc.App f a n ↔ s.cc.App f a n))
+    (new : ∀ n, s.cc.size ≤ n → n < cc.size → ∃ f a, cc.App f a n) : WF { s with cc } where
+  valid c n h := Nat.lt_of_lt_of_le (wf.valid c n h) size
+  node n hn := by
+    by_cases h : n < s.cc.size
+    · exact (wf.node n h).imp_right fun ⟨f, a, h'⟩ => ⟨f, a, (app f a n h).2 h'⟩
+    · exact .inr (new n (Nat.not_lt.1 h) hn)
+  not_app c n h f a h' := wf.not_app c n h f a ((app f a n (wf.valid c n h)).1 h')
+  inj := wf.inj
+
 /-- What `merge` guarantees: `s'` is `s` after merging `t` and `u`. -/
 structure MergeSpec (s : TermCC α) (t u : Term α) (s' : TermCC α) : Prop where
   valid : s'.Valid
@@ -245,6 +267,63 @@ theorem Knows.equiv_iff (h : Knows s eqs) (ht : s.Denotes t i) (hu : s.Denotes u
     exact Option.some.inj this
 
 variable [LawfulBEq α] [LawfulHashable α]
+
+theorem WF.empty : ({} : TermCC α).WF where
+  valid := by simp [Valid]
+  node n h := absurd h (Nat.not_lt_zero n)
+  not_app := by simp
+  inj := by simp
+
+theorem WF.addConst (wf : s.WF) {c : α} (hc : s.consts[c]? = none) :
+    WF ⟨s.cc.addConst.1, s.consts.insert c s.cc.size⟩ where
+  valid d n h := by have := wf.valid d n; grind
+  node n hn := by
+    by_cases hn' : n = s.cc.size
+    · exact .inl ⟨c, by simp [hn']⟩
+    · exact (wf.node n (by grind)).imp (fun ⟨d, hd⟩ => ⟨d, by grind⟩)
+        fun ⟨f, a, h⟩ => ⟨f, a, CC.app_addConst.2 h⟩
+  not_app d n hd f a app := by
+    replace app := CC.app_addConst.1 app
+    have := CC.app_lt app
+    have := wf.not_app d n
+    grind
+  inj d e n hd he := by
+    have := wf.inj d e n
+    have := wf.valid d n
+    have := wf.valid e n
+    grind
+
+theorem WF.add {t : Term α} : ∀ {s : TermCC α}, s.WF → (s.add t).1.WF := by
+  induction t with
+  | const c =>
+    intro s wf
+    simp only [TermCC.add]
+    split
+    · exact wf
+    · exact wf.addConst ‹_›
+  | app f a ihf iha =>
+    intro s wf
+    have wf := iha (ihf wf)
+    simp only [TermCC.add, CC.addApp!]
+    split
+    · rename_i h
+      refine wf.with_cc (by grind) (fun g b n hn => ?_) fun n hn hn' => ?_
+      · exact (CC.app_addApp h.1 h.2).trans (or_iff_left fun h => Nat.ne_of_lt hn h.1)
+      · rw [CC.addApp_size h.1 h.2] at hn'
+        split at hn'
+        · have e : n = _ := Nat.le_antisymm (Nat.le_of_lt_succ hn') hn
+          exact ⟨_, _, (CC.app_addApp h.1 h.2).2 (.inr ⟨e, by rw [e]; assumption, rfl, rfl⟩)⟩
+        · exact absurd hn' (Nat.not_lt.2 hn)
+    · exact wf
+
+theorem WF.merge (wf : s.WF) : (s.merge t u).WF := by
+  have wf := (wf.add (t := t)).add (t := u)
+  simp only [TermCC.merge, CC.merge!]
+  split
+  · rename_i h
+    exact wf.with_cc (by grind) (fun _ _ _ _ => CC.app_merge h.1 h.2)
+      fun n hn hn' => absurd hn' (by grind)
+  · exact wf
 
 theorem add_spec {t : Term α} : ∀ {s : TermCC α}, s.Valid →
     AddSpec s t (s.add t).1 (s.add t).2 := by

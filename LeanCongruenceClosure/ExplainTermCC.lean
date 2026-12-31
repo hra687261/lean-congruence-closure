@@ -79,15 +79,8 @@ def explain (s : ExplainTermCC α β) (t u : Term α) : ExplainTermCC α β × O
 /-- The same nodes and classes, without what is needed for explanations. -/
 def terms (s : ExplainTermCC α β) : TermCC α := ⟨s.cc.cc, s.consts⟩
 
-/-- What the nodes are. -/
-structure WF (s : ExplainTermCC α β) : Prop where
-  valid : s.terms.Valid
-  /-- A node is a constant or an application. -/
-  node : ∀ n < s.cc.cc.size, (∃ c : α, s.consts[c]? = some n) ∨ ∃ f a, s.cc.cc.App f a n
-  /-- Not both. -/
-  not_app : ∀ (c : α) n, s.consts[c]? = some n → ∀ f a, ¬ s.cc.cc.App f a n
-  /-- Two constants have two nodes. -/
-  inj : ∀ (c d : α) n, s.consts[c]? = some n → s.consts[d]? = some n → c = d
+/-- What the nodes are: as in `TermCC`, and `apps` has exactly the applications. -/
+structure WF (s : ExplainTermCC α β) : Prop extends s.terms.WF where
   apps : ∀ f a n, s.apps[key f a]? = some n ↔ s.cc.cc.App f a n
 
 /-- `n` is the node of the term `t`. -/
@@ -178,19 +171,14 @@ theorem addApp!_spec (wf : s.WF) (hf : f < s.cc.cc.size) (ha : a < s.cc.cc.size)
       LeanUnionFind.UF.rep_outside (Nat.not_lt.1 hx)
     have in' {x} (hx : x < s.cc.cc.size) : s.cc.cc.uf.rep x < s.cc.cc.size :=
       LeanUnionFind.UF.rep_lt hx
-    refine ⟨⟨?_, ?_, ?_, wf.inj, ?_⟩, ⟨?_, fun _ _ => id, fun _ _ _ h => app.2 (.inl h), ?_⟩,
+    refine ⟨⟨wf.with_cc ?_ ?_ ?_, ?_⟩, ⟨?_, fun _ _ => id, fun _ _ _ h => app.2 (.inl h), ?_⟩,
       app.2 (.inr ⟨rfl, rfl, rfl⟩), rfl, fun _ _ _ h => (app.1 h).imp_right fun h => ⟨h.1, h.2.1⟩,
       fun _ => old, fun m val hv => ?_⟩
-    · exact fun c n h => by have := wf.valid c n h; simp only [terms] at *; omega
-    · intro n hn
-      by_cases hn' : n = s.cc.cc.size
-      · exact .inr ⟨f, a, app.2 (.inr ⟨rfl, rfl, hn'⟩)⟩
-      · exact (wf.node n (by simp only at hn; omega)).imp_right fun ⟨g, b, h⟩ =>
-          ⟨g, b, app.2 (.inl h)⟩
-    · intro c n hc g b h
-      rcases app.1 h with h | ⟨_, _, rfl⟩
-      · exact wf.not_app c n hc g b h
-      · exact Nat.lt_irrefl _ (wf.valid c _ hc)
+    · simp only [terms]; omega
+    · exact fun g b n hn => app.trans (or_iff_left fun h => Nat.ne_of_lt hn h.2.2)
+    · intro n hn hn'
+      simp only [terms] at hn hn'
+      exact ⟨f, a, app.2 (.inr ⟨rfl, rfl, by omega⟩)⟩
     · intro g b n
       have none n : ¬ s.cc.cc.App f a n := fun h' => by simp [(wf.apps f a n).2 h'] at h
       have := wf.apps g b n
@@ -274,24 +262,7 @@ theorem add_spec : ∀ {t : Term α} {s : ExplainTermCC α β}, s.WF →
           s.cc.cc.size) := by
         simp only [TermCC.add, terms, h]; rfl
       rw [e] at spec
-      refine ⟨⟨spec.valid, ?_, ?_, ?_, ?_⟩, ?_, spec, fun _ _ => LeanUnionFind.UF.rep_push⟩
-      · intro n hn
-        by_cases hn' : n = s.cc.cc.size
-        · exact .inl ⟨c, by simp [hn', ExplainCC.addConst_snd]⟩
-        · have := s.cc.cc.addConst_size
-          refine (wf.node n (by simp only [ExplainCC.addConst_cc] at hn; omega)).imp
-            (fun ⟨d, hd⟩ => ⟨d, by grind⟩) fun ⟨f, a, h⟩ => ⟨f, a, CC.app_addConst.2 h⟩
-      · intro d n hd f a app
-        replace app : s.cc.cc.App f a n := CC.app_addConst.1 app
-        have := CC.app_lt app
-        have := wf.not_app d n
-        grind
-      · intro d e n hd he
-        have := wf.inj d e n
-        have := wf.valid d n
-        have := wf.valid e n
-        simp only [ExplainTermCC.terms] at *
-        grind
+      refine ⟨⟨wf.addConst h, ?_⟩, ?_, spec, fun _ _ => LeanUnionFind.UF.rep_push⟩
       · exact fun f a n => (wf.apps f a n).trans CC.app_addConst.symm
       · simp [IsNode]
   | .app f a, s, wf => by
@@ -392,12 +363,10 @@ theorem merge_spec (wf : s.WF) : MergeSpec s t u label (s.merge t u label) := by
     rw [cc]; exact (CC.equiv_merge hi hj).2 (.rel (.inr ⟨rfl, rfl⟩))
   have le : TermCC.Le s₂.terms { s₂ with cc := (s₂.cc.merge i j label hi hj).1 }.terms :=
     ⟨Nat.le_of_eq size.symm, fun _ _ => id, fun _ _ _ => app.2, fun _ _ => equiv⟩
-  have valid : { s₂ with cc := (s₂.cc.merge i j label hi hj).1 }.terms.Valid :=
-    fun c n h => Nat.lt_of_lt_of_le (wf₂.valid c n h) le.size
-  refine ⟨⟨valid, ?_, ?_, wf₂.inj, fun f a n => (wf₂.apps f a n).trans app.symm⟩,
-    ⟨valid, hs.trans le, ⟨j, (ht.mono le).denotes.equiv hij, (hu.mono le).denotes⟩, ?_⟩, ?_⟩
-  · exact fun n hn => (wf₂.node n (size ▸ hn)).imp_right fun ⟨f, a, h⟩ => ⟨f, a, app.2 h⟩
-  · exact fun c n hc f a h => wf₂.not_app c n hc f a (app.1 h)
+  have wf₃ := wf₂.with_cc le.size (fun _ _ _ _ => app)
+    fun n hn hn' => absurd (size ▸ hn') (Nat.not_lt.2 hn)
+  refine ⟨⟨wf₃, fun f a n => (wf₂.apps f a n).trans app.symm⟩,
+    ⟨wf₃.valid, hs.trans le, ⟨j, (ht.mono le).denotes.equiv hij, (hu.mono le).denotes⟩, ?_⟩, ?_⟩
   · intro M m val heq h
     have ⟨val, h⟩ := sound m val h
     refine ⟨val, h.const, fun f a n h' => h.app f a n (app.1 h'), fun x y hxy => ?_⟩
@@ -412,10 +381,7 @@ theorem merge_spec (wf : s.WF) : MergeSpec s t u label (s.merge t u label) := by
 /-! ## The explanations -/
 
 theorem WF.empty : ({} : ExplainTermCC α β).WF where
-  valid := by simp [TermCC.Valid, terms]
-  node n h := absurd h (Nat.not_lt_zero n)
-  not_app := by simp
-  inj := by simp
+  toWF := .empty
   apps := by simp [CC.App, App, ExplainCC.empty, CC.empty]
 
 /-- `explain` returns an explanation iff `t = u` holds in every model of the equalities merged. -/
