@@ -115,3 +115,23 @@ def unlabeled : ExplainCC :=
 
 #guard unlabeled.explain 0 1 ==
   some { steps := [{ id := 0, lhs := 0, rhs := 1, reason := .merge () }], path := [(0, false)] }
+
+/-! Explanations between terms -/
+
+/-- The labels of the merges in an explanation. -/
+def labels (e : Option (Explanation String)) : Option (List String) :=
+  e.map (·.steps.filterMap fun s => match s.reason with
+    | .merge label => some label
+    | .congr .. => none)
+
+def d : Term String := .const "d"
+
+-- `f a = f b` follows from `a = d` and `b = d`
+#guard
+  let s := (({} : ExplainTermCC String String).merge a d "h₁").merge b d "h₂"
+  labels (s.explain (f a) (f b)).2 == some ["h₁", "h₂"]
+
+-- `f a = d` follows from `a = b` and `f b = d`, though `f a` is there before `f b`
+#guard
+  let s := ((({} : ExplainTermCC String String).add (f a)).1.merge a b "h₁").merge (f b) d "h₂"
+  labels (s.explain (f a) d).2 == some ["h₁", "h₂"] && (s.explain a d).2 == none
