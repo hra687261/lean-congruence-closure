@@ -13,7 +13,7 @@ autoImplicit = false
 [[require]]
 name = "LeanUnionFind"
 git = "https://github.com/hra687261/lean-union-find"
-rev = "9ed38d187974c72a851e53220aeda128b15c2cfd"
+rev = "cdf1561179afcd7c5347a9678b12ec321332fa80"
 
 [[lean_lib]]
 name = "LeanCongruenceClosure"

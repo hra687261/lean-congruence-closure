@@ -120,34 +120,6 @@ def addConst (s : ExplainCC α) : ExplainCC α × Nat :=
     ({ cc := r.1, log := ⟨time.push 0, links⟩
        wf := wf.push fun _ _ _ => CC.app_addConst.2 }, r.2)
 
-/-! Lemmas on the union-find, to move to lean-union-find. -/
-
-/-- A node just added has the lowest rank, 0, and on ties `link` replaces its second root. So the
-new node is the one replaced. -/
-theorem _root_.LeanUnionFind.UF.linkGetSubst_push {uf : UF} {r : Nat} (h₁ : uf.push.1.IsRoot r)
-    (h₂ : uf.push.1.IsRoot uf.size) (hne : r ≠ uf.size) :
-    (uf.push.1.linkGetSubst r uf.size h₁ h₂ hne).2 = (uf.size, r) := by
-  have lt : r < uf.size := by have := h₁.lt; grind
-  have h : ¬ (uf.push.1.rank[r]'(uf.push.1.wf.size_eq ▸ h₁.lt) <
-      uf.push.1.rank[uf.size]'(uf.push.1.wf.size_eq ▸ h₂.lt)) := by
-    have := uf.wf.size_eq
-    simp [UF.push, UF.size, this]
-  have hp := h₁.parent_eq
-  simp only [UF.linkGetSubst]
-  rw [ite_eq_left]
-  simp only [UF.link, dite_eq_right h]
-  split <;> grind
-
-/-- Linking a node just added to a root `r`: `r` stays the representative. -/
-theorem _root_.LeanUnionFind.UF.link_push_isSubst {uf : UF} {r : Nat} (h₁ : uf.push.1.IsRoot r)
-    (h₂ : uf.push.1.IsRoot uf.size) (hne : r ≠ uf.size) :
-    uf.push.1.IsSubst (uf.push.1.link r uf.size h₁ h₂ hne) uf.size r := by
-  have h := UF.linkGetSubst_isSubst h₁ h₂ hne
-  have h' := UF.linkGetSubst_push h₁ h₂ hne
-  have e : (uf.push.1.linkGetSubst r uf.size h₁ h₂ hne).1 = uf.push.1.link r uf.size h₁ h₂ hne := by
-    simp only [UF.linkGetSubst]; split <;> rfl
-  simpa only [e, h'] using h
-
 /-- `CC.addApp` returns an existing node, or adds one. -/
 theorem _root_.LeanCongruenceClosure.CC.addApp_uf (cc : CC) (f a : Nat) (hf : f < cc.size)
     (ha : a < cc.size) :
