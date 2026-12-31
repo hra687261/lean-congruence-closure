@@ -148,18 +148,23 @@ structure AppSpec (s : ExplainTermCC α β) (f a : Nat) (s' : ExplainTermCC α �
   /-- Nothing that `s` knew is lost. -/
   le : TermCC.Le s.terms s'.terms
   app : s'.cc.cc.App f a n
+  consts : s'.consts = s.consts
+  /-- No other application is added. -/
+  app_new : ∀ g b x, s'.cc.cc.App g b x → s.cc.cc.App g b x ∨ g = f ∧ b = a
   /-- The nodes of `s` keep their representative. -/
   rep : ∀ x < s.cc.cc.size, s'.cc.cc.uf.rep x = s.cc.cc.uf.rep x
-  /-- No equality is added: every model of `s` is a model of `s'`. -/
+  /-- No equality is added: every model of `s` is a model of `s'`, where the nodes of `s` keep their
+  value. -/
   sound : ∀ {M : Type} (m : Model α M) val, TermCC.Sound s.terms m val →
-    ∃ val, TermCC.Sound s'.terms m val
+    ∃ val', TermCC.Sound s'.terms m val' ∧ ∀ x < s.cc.cc.size, val' x = val x
 
 theorem addApp!_spec (wf : s.WF) (hf : f < s.cc.cc.size) (ha : a < s.cc.cc.size) :
     AppSpec s f a (s.addApp! f a).1 (s.addApp! f a).2 := by
   simp only [addApp!]
   split
   · rename_i n h
-    exact ⟨wf, .refl, (wf.apps _ _ _).1 h, fun _ _ => rfl, fun _ val h => ⟨val, h⟩⟩
+    exact ⟨wf, .refl, (wf.apps _ _ _).1 h, rfl, fun _ _ _ => .inl, fun _ _ => rfl,
+      fun _ val h => ⟨val, h, fun _ _ => rfl⟩⟩
   · rename_i h
     rw [ExplainCC.addAppNew!_eq hf ha]
     have size := ExplainCC.addAppNew_size hf ha
@@ -174,7 +179,8 @@ theorem addApp!_spec (wf : s.WF) (hf : f < s.cc.cc.size) (ha : a < s.cc.cc.size)
     have in' {x} (hx : x < s.cc.cc.size) : s.cc.cc.uf.rep x < s.cc.cc.size :=
       LeanUnionFind.UF.rep_lt hx
     refine ⟨⟨?_, ?_, ?_, wf.inj, ?_⟩, ⟨?_, fun _ _ => id, fun _ _ _ h => app.2 (.inl h), ?_⟩,
-      app.2 (.inr ⟨rfl, rfl, rfl⟩), fun _ => old, fun m val hv => ?_⟩
+      app.2 (.inr ⟨rfl, rfl, rfl⟩), rfl, fun _ _ _ h => (app.1 h).imp_right fun h => ⟨h.1, h.2.1⟩,
+      fun _ => old, fun m val hv => ?_⟩
     · exact fun c n h => by have := wf.valid c n h; simp only [terms] at *; omega
     · intro n hn
       by_cases hn' : n = s.cc.cc.size
@@ -204,7 +210,8 @@ theorem addApp!_spec (wf : s.WF) (hf : f < s.cc.cc.size) (ha : a < s.cc.cc.size)
       · have := in' hy; have := out hx; omega
       · rw [out hx, out hy] at h; rw [h]
     · have lt {g b n} (h : s.cc.cc.App g b n) := CC.app_lt h
-      refine ⟨fun x => if x = s.cc.cc.size then m.app (val f) (val a) else val x, ?_, ?_, ?_⟩
+      refine ⟨fun x => if x = s.cc.cc.size then m.app (val f) (val a) else val x, ⟨?_, ?_, ?_⟩,
+        fun x hx => ite_eq_right (Nat.ne_of_lt hx)⟩
       · intro c n h
         have := wf.valid c n h
         have := hv.const c n h
@@ -258,8 +265,8 @@ theorem add_spec : ∀ {t : Term α} {s : ExplainTermCC α β}, s.WF →
     simp only [add]
     split
     · rename_i n h
-      exact ⟨wf, h, ⟨wf.valid, wf.valid c n h, .refl, ⟨n, h, rfl⟩, fun _ val h => ⟨val, h⟩⟩,
-        fun _ _ => rfl⟩
+      exact ⟨wf, h, ⟨wf.valid, wf.valid c n h, .refl, ⟨n, h, rfl⟩, fun _ _ => .inl,
+        fun _ _ _ => .inl, fun _ val h => ⟨val, h, fun _ _ => rfl⟩⟩, fun _ _ => rfl⟩
     · rename_i h
       -- the terms are those of `TermCC`
       have spec := TermCC.add_spec (t := .const c) wf.valid
@@ -296,10 +303,25 @@ theorem add_spec : ∀ {t : Term α} {s : ExplainTermCC α β}, s.WF →
     have isNode : IsNode _ (.app f a) _ :=
       ⟨_, _, (h₁.isNode.mono h₂.terms.le).mono h₃.le, h₂.isNode.mono h₃.le, h₃.app⟩
     refine ⟨h₃.wf, isNode, ⟨h₃.wf.valid, isNode.lt h₃.wf, h₁.terms.le.trans
-      (h₂.terms.le.trans h₃.le), isNode.denotes, fun m val h => ?_⟩, fun x hx => ?_⟩
-    · have ⟨_, h⟩ := h₁.terms.sound m val h
-      have ⟨_, h⟩ := h₂.terms.sound m _ h
-      exact h₃.sound m _ h
+      (h₂.terms.le.trans h₃.le), isNode.denotes, fun c n h => ?_, fun i j n h => ?_,
+      fun m val h => ?_⟩, fun x hx => ?_⟩
+    · rcases h₂.terms.const_new c n ((congrArg (·[c]?) h₃.consts).symm.trans h) with h | h
+      · exact (h₁.terms.const_new c n h).imp_right (.inr ∘ .inl)
+      · exact .inr (.inr (.inr h))
+    · rcases h₃.app_new i j n h with h | ⟨rfl, rfl⟩
+      · rcases h₂.terms.app_new i j n h with h | ⟨g, b, h, hg, hb⟩
+        · exact (h₁.terms.app_new i j n h).imp_right fun ⟨g, b, h, hg, hb⟩ =>
+            ⟨g, b, .inr (.inl h), (hg.mono h₂.terms.le).mono h₃.le,
+              (hb.mono h₂.terms.le).mono h₃.le⟩
+        · exact .inr ⟨g, b, .inr (.inr h), hg.mono h₃.le, hb.mono h₃.le⟩
+      · exact .inr ⟨f, a, .inl rfl, (h₁.terms.denotes.mono h₂.terms.le).mono h₃.le,
+          h₂.terms.denotes.mono h₃.le⟩
+    · have ⟨_, h, e₁⟩ := h₁.terms.sound m val h
+      have ⟨_, h, e₂⟩ := h₂.terms.sound m _ h
+      have ⟨val, h, e₃⟩ := h₃.sound m _ h
+      refine ⟨val, h, fun x hx => ?_⟩
+      have hx₁ := Nat.lt_of_lt_of_le hx h₁.terms.le.size
+      rw [e₃ x (Nat.lt_of_lt_of_le hx₁ h₂.terms.le.size), e₂ x hx₁, e₁ x hx]
     · have hx₁ := Nat.lt_of_lt_of_le hx h₁.terms.le.size
       rw [h₃.rep x (Nat.lt_of_lt_of_le hx₁ h₂.terms.le.size), h₂.rep x hx₁, h₁.rep x hx]
 
@@ -351,8 +373,9 @@ theorem merge_spec (wf : s.WF) : MergeSpec s t u label (s.merge t u label) := by
   have hs := h₁.terms.le.trans h₂.terms.le
   have sound : ∀ {M : Type} (m : Model α M) val, TermCC.Sound s.terms m val →
       ∃ val, TermCC.Sound ((s.add t).1.add u).1.terms m val := fun m val h =>
-    have ⟨_, h⟩ := h₁.terms.sound m val h
-    h₂.terms.sound m _ h
+    have ⟨_, h, _⟩ := h₁.terms.sound m val h
+    have ⟨val, h, _⟩ := h₂.terms.sound m _ h
+    ⟨val, h⟩
   have wf₂ := h₂.wf
   generalize ((s.add t).1.add u).1 = s₂ at *
   replace hi : i < s₂.cc.cc.size := hi

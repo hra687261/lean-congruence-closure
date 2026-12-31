@@ -63,6 +63,11 @@ def entails (eqs : List (Term α × Term α)) (t u : Term α) : Bool :=
 
 /-! ## Proof -/
 
+/-- `u` is `t`, or a part of it. Example: `f a` has the subterms `f a`, `f` and `a`. -/
+def Term.IsSubterm {α : Type} (u : Term α) : Term α → Prop
+  | .const c => u = .const c
+  | .app f a => u = .app f a ∨ u.IsSubterm f ∨ u.IsSubterm a
+
 namespace TermCC
 
 /-- Node `n` is equivalent to the term `t`. -/
@@ -111,15 +116,25 @@ theorem Sound.eval (hs : Sound s m val) : ∀ {t n}, s.Denotes t n → val n = m
   | .app _ _, _, ⟨_, _, _, h₁, h₂, h₃, h₄⟩ => by
     rw [← hs.equiv _ _ h₄, hs.app _ _ _ h₁, hs.eval h₂, hs.eval h₃, Model.eval]
 
-/-- What `add` guarantees. -/
+/-- What `add` guarantees: `s'` is `s` with the term `t`, and its node is `n`. -/
 structure AddSpec (s : TermCC α) (t : Term α) (s' : TermCC α) (n : Nat) : Prop where
   valid : s'.Valid
   lt : n < s'.cc.size
+  /-- Nothing that `s` knew is lost. -/
   le : Le s s'
   denotes : s'.Denotes t n
-  sound : ∀ {M : Type} (m : Model α M) val, Sound s m val → ∃ val, Sound s' m val
+  /-- The new constants are in `t`. -/
+  const_new : ∀ (c : α) n, s'.consts[c]? = some n →
+    s.consts[c]? = some n ∨ (Term.const c).IsSubterm t
+  /-- The new applications are in `t`. -/
+  app_new : ∀ f a n, s'.cc.App f a n → s.cc.App f a n ∨
+    ∃ g b, (Term.app g b).IsSubterm t ∧ s'.Denotes g f ∧ s'.Denotes b a
+  /-- No equality is added: every model of `s` is a model of `s'`, where the nodes of `s` keep their
+  value. -/
+  sound : ∀ {M : Type} (m : Model α M) val, Sound s m val →
+    ∃ val', Sound s' m val' ∧ ∀ n < s.cc.size, val' n = val n
 
-/-- Gives the value `v` to a new node. -/
+/-- Gives the value `v` to a new node. The others keep theirs. -/
 theorem Sound.extend (hs : Sound s m val) (hv : s.Valid) (v : M) {cc : CC}
     {consts : Std.HashMap α Nat}
     (const : ∀ (c : α) n, consts[c]? = some n →
@@ -127,8 +142,9 @@ theorem Sound.extend (hs : Sound s m val) (hv : s.Valid) (v : M) {cc : CC}
     (app : ∀ f a n, cc.App f a n → s.cc.App f a n ∨
       n = s.cc.size ∧ f < n ∧ a < n ∧ v = m.app (val f) (val a))
     (equiv : ∀ x y, cc.Equiv x y → s.cc.Equiv x y) :
-    ∃ val, Sound { cc, consts } m val := by
-  refine ⟨fun x => if x = s.cc.size then v else val x, ?_, ?_, ?_⟩
+    ∃ val', Sound { cc, consts } m val' ∧ ∀ n < s.cc.size, val' n = val n := by
+  refine ⟨fun x => if x = s.cc.size then v else val x, ⟨?_, ?_, ?_⟩,
+    fun n hn => ite_eq_right (Nat.ne_of_lt hn)⟩
   · intro c n h
     have := hv c n
     have := hs.const c n
@@ -195,7 +211,10 @@ variable {eqs : List (Term α × Term α)}
 theorem Knows.add (h : Knows s eqs) (h' : AddSpec s t s' n) : Knows s' eqs where
   valid := h'.valid
   denotes e he := have ⟨n, h₁, h₂⟩ := h.denotes e he; ⟨n, h₁.mono h'.le, h₂.mono h'.le⟩
-  sound m he := have ⟨val, hv⟩ := h.sound m he; h'.sound m val hv
+  sound m he :=
+    have ⟨val, hv⟩ := h.sound m he
+    have ⟨val, hv, _⟩ := h'.sound m val hv
+    ⟨val, hv⟩
 
 theorem Knows.merge (h : Knows s eqs) (h' : MergeSpec s t u s') : Knows s' (eqs ++ [(t, u)]) where
   valid := h'.valid
@@ -235,15 +254,20 @@ theorem add_spec {t : Term α} : ∀ {s : TermCC α}, s.Valid →
     simp only [add]
     split
     · rename_i n h
-      exact ⟨hs, hs c n h, .refl, ⟨n, h, rfl⟩, fun _ val h => ⟨val, h⟩⟩
+      exact ⟨hs, hs c n h, .refl, ⟨n, h, rfl⟩, fun _ _ => .inl, fun _ _ _ => .inl,
+        fun _ val h => ⟨val, h, fun _ _ => rfl⟩⟩
     · rename_i hc
-      refine ⟨?_, by grind, ⟨by grind, ?_, ?_, ?_⟩, ⟨_, by simp, rfl⟩, fun m val h => ?_⟩
+      refine ⟨?_, by grind, ⟨by grind, ?_, ?_, ?_⟩, ⟨_, by simp, rfl⟩, ?_,
+        fun _ _ _ h => .inl (CC.app_addConst.1 h), fun m val h => ?_⟩
       · intro c' n
         have := hs c' n
         grind
       · grind
       · exact fun _ _ _ => CC.app_addConst.2
       · exact fun _ _ => CC.equiv_addConst.2
+      · intro c' n h
+        simp only [Term.IsSubterm, Term.const.injEq]
+        grind
       · exact h.extend hs (m.const c) (by grind) (fun _ _ _ h => .inl (CC.app_addConst.1 h))
           fun _ _ => CC.equiv_addConst.1
   | app f a ihf iha =>
@@ -263,16 +287,31 @@ theorem add_spec {t : Term α} : ∀ {s : TermCC α}, s.Valid →
         fun _ _ => (CC.equiv_addApp hi hj).2⟩
     have ⟨g, b, app, hg, hb⟩ := CC.app_addApp_new hi hj
     refine ⟨fun c n h => Nat.lt_of_lt_of_le (h₂.valid c n h) le.size, (CC.app_lt app).2.2,
-      h₁.le.trans (h₂.le.trans le), ⟨g, b, _, app, ?_, ?_, rfl⟩, fun m val h => ?_⟩
+      h₁.le.trans (h₂.le.trans le), ⟨g, b, _, app, ?_, ?_, rfl⟩, fun c n h => ?_,
+      fun f' a' n h => ?_, fun m val h => ?_⟩
     · exact ((h₁.denotes.mono h₂.le).equiv hg.symm).mono le
     · exact (h₂.denotes.equiv hb.symm).mono le
-    · have ⟨_, h⟩ := h₁.sound m val h
-      have ⟨val, h⟩ := h₂.sound m _ h
-      refine h.extend h₂.valid (m.app (val i) (val j)) (fun _ _ => .inl) (fun f a n h => ?_)
-        fun _ _ => (CC.equiv_addApp hi hj).1
-      rcases (CC.app_addApp hi hj).1 h with h | ⟨rfl, _, rfl, rfl⟩
-      · exact .inl h
-      · exact .inr ⟨rfl, hi, hj, rfl⟩
+    · rcases h₂.const_new c n h with h | h
+      · exact (h₁.const_new c n h).imp_right (.inr ∘ .inl)
+      · exact .inr (.inr (.inr h))
+    · rcases (CC.app_addApp hi hj).1 h with h | ⟨_, _, rfl, rfl⟩
+      · rcases h₂.app_new _ _ _ h with h | ⟨g, b, h, hg, hb⟩
+        · exact (h₁.app_new _ _ _ h).imp_right fun ⟨g, b, h, hg, hb⟩ =>
+            ⟨g, b, .inr (.inl h), (hg.mono h₂.le).mono le, (hb.mono h₂.le).mono le⟩
+        · exact .inr ⟨g, b, .inr (.inr h), hg.mono le, hb.mono le⟩
+      · exact .inr ⟨f, a, .inl rfl, (h₁.denotes.mono h₂.le).mono le, h₂.denotes.mono le⟩
+    · have ⟨val₁, h, e₁⟩ := h₁.sound m val h
+      have ⟨val₂, h, e₂⟩ := h₂.sound m _ h
+      have ⟨val₃, h, e₃⟩ : ∃ val', Sound { s₂ with cc := (s₂.cc.addApp i j hi hj).1 } m val' ∧
+          ∀ n < s₂.cc.size, val' n = val₂ n := by
+        refine h.extend h₂.valid (m.app (val₂ i) (val₂ j)) (fun _ _ => .inl) (fun f a n h => ?_)
+          fun _ _ => (CC.equiv_addApp hi hj).1
+        rcases (CC.app_addApp hi hj).1 h with h | ⟨rfl, _, rfl, rfl⟩
+        · exact .inl h
+        · exact .inr ⟨rfl, hi, hj, rfl⟩
+      refine ⟨val₃, h, fun n hn => ?_⟩
+      have hn₁ := Nat.lt_of_lt_of_le hn h₁.le.size
+      rw [e₃ n (Nat.lt_of_lt_of_le hn₁ h₂.le.size), e₂ n hn₁, e₁ n hn]
 
 theorem merge_spec (hs : s.Valid) : MergeSpec s t u (s.merge t u) := by
   have h₁ := add_spec (t := t) hs
@@ -292,8 +331,8 @@ theorem merge_spec (hs : s.Valid) : MergeSpec s t u (s.merge t u) := by
   refine ⟨fun c n h => Nat.lt_of_lt_of_le (h₂.valid c n h) le.size, h₁.le.trans (h₂.le.trans le),
     ⟨j, (ht.mono le).equiv ((CC.equiv_merge hi hj).2 (.rel (.inr ⟨rfl, rfl⟩))),
       h₂.denotes.mono le⟩, fun m val heq h => ?_⟩
-  have ⟨_, h⟩ := h₁.sound m val h
-  have ⟨val, h⟩ := h₂.sound m _ h
+  have ⟨_, h, _⟩ := h₁.sound m val h
+  have ⟨val, h, _⟩ := h₂.sound m _ h
   exact ⟨val, h.const, fun f a n h' => h.app f a n ((CC.app_merge hi hj).1 h'), fun _ _ =>
     CC.merge_val hi hj h.app h.equiv (by rw [h.eval ht, h.eval h₂.denotes, heq])⟩
 
