@@ -178,7 +178,8 @@ structure MergeSpec (s : TermCC α) (t u : Term α) (s' : TermCC α) : Prop wher
   le : Le s s'
   /-- `t` and `u` are in the same class: they have an equivalent node in common. -/
   denotes : ∃ n, s'.Denotes t n ∧ s'.Denotes u n
-  /-- Only consequences of `t = u` are added: every model of `s` where `t = u` is a model of `s'`. -/
+  /-- Only consequences of `t = u` are added: every model of `s` where `t = u` is a model of
+  `s'`. -/
   sound : ∀ {M : Type} (m : Model α M) val, m.eval t = m.eval u → Sound s m val →
     ∃ val, Sound s' m val
 

@@ -20,7 +20,8 @@ git = "https://github.com/hra687261/lean-congruence-closure"
 rev = "main"
 ```
 
-With terms, `entails` decides whether an equality follows from others:
+The simplest way to use it is with terms. A `Term` is a constant, like `a`, or an application, like `f a`.
+Given some equalities between terms, `entails` decides whether another one follows:
 
 ```lean
 import LeanCongruenceClosure
@@ -34,7 +35,9 @@ def b : Term String := .const "b"
 #eval entails [(f a, f b)] a b       -- false
 ```
 
-With nodes, terms and equalities can be added in any order:
+Internally, each term is represented by a number, its node.
+You can also work with nodes directly, which is faster, and useful if you already have your own type of terms.
+Terms and equalities can be added in any order:
 
 ```lean
 def example₁ : Bool :=
@@ -98,7 +101,24 @@ equality. If you don't need explanations, use `CC`, which is faster.
 Each step uses only earlier ones, so an explanation can be replayed without a congruence closure.
 `Explanation.check` does it, and Lean's kernel can run it (see [Examples.lean](Examples.lean)).
 
-It's a separate type because the log of the merges has a cost, see [bench/](bench/). `CC` doesn't pay for it.
+`ExplainCC` is a separate type because the log of the merges has a cost, see [bench/](bench/).
+`CC` doesn't pay for it.
+
+To explain equalities between terms instead of nodes, use `ExplainTermCC α β`,
+where `α` is the type of the names of constants (`"a"`, `"b"` and `"f"` in the definitions above),
+and `β` is the type of the labels (`"h"` here), which are optional too:
+
+```lean
+def example₃ : Option (Explanation String) :=
+  let s : ExplainTermCC String String := {}
+  let s := s.merge a b "h"
+  (s.explain (f a) (f b)).2
+```
+
+`explain` adds the two terms if they aren't there yet, so it also returns the updated structure.
+Each term has its own node, even if an equal one is already there: otherwise, explanations could
+miss some merges.
+It costs more nodes than `TermCC`, which is the same without explanations.
 
 ## What is proved
 
@@ -112,9 +132,12 @@ It's a separate type because the log of the merges has a cost, see [bench/](benc
 - `explain i j` returns an explanation exactly when `i` and `j` are equivalent, and `Explanation.check` accepts it.
 - What `Explanation.check` accepts is true: it follows from the merges, by equivalence and congruence.
 - Once two nodes are equivalent, their explanation never changes.
+- With terms, `explain t u` returns an explanation exactly when `t = u` holds in every model of the equalities
+  merged, and the merges in the explanation are enough to prove it.
 
-The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean) and of
-[ExplainCC.lean](LeanCongruenceClosure/ExplainCC.lean), and at the end of
+The statements are at the top of [Lemmas.lean](LeanCongruenceClosure/Lemmas.lean),
+[ExplainCC.lean](LeanCongruenceClosure/ExplainCC.lean) and
+[ExplainTermCC.lean](LeanCongruenceClosure/ExplainTermCC.lean), and at the end of
 [Term.lean](LeanCongruenceClosure/Term.lean). Time complexity isn't proved, and neither is `classes`.
 
 ## Performance

@@ -122,7 +122,8 @@ def addConst (s : ExplainCC α) : ExplainCC α × Nat :=
 
 /-! Lemmas on the union-find, to move to lean-union-find. -/
 
-/-- A node just added has the lowest rank, so it's the one replaced. -/
+/-- A node just added has the lowest rank, 0, and on ties `link` replaces its second root. So the
+new node is the one replaced. -/
 theorem _root_.LeanUnionFind.UF.linkGetSubst_push {uf : UF} {r : Nat} (h₁ : uf.push.1.IsRoot r)
     (h₂ : uf.push.1.IsRoot uf.size) (hne : r ≠ uf.size) :
     (uf.push.1.linkGetSubst r uf.size h₁ h₂ hne).2 = (uf.size, r) := by
