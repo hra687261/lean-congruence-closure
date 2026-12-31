@@ -29,6 +29,8 @@ symmetry, transitivity) and congruence (`f a = g b` if `f = g` and `a = b`).
   is one.
 * `addApp!_eq`, `addApps!_eq`, `find!_eq`, `merge!_eq`, `same!_eq`: in range, the
   `!` versions are the others.
+* `ExtendsTo.addApp`, `ExtendsTo.merge`, etc.: every operation but `addConst` only adds
+  applications and merges classes.
 -/
 
 namespace LeanCongruenceClosure.CC
@@ -266,5 +268,89 @@ theorem merge!_eq (hi : i < cc.size) (hj : j < cc.size) : cc.merge! i j = cc.mer
 
 theorem same!_eq (hi : i < cc.size) (hj : j < cc.size) : cc.same! i j = cc.same i j hi hj := by
   simp [same!, hi, hj]
+
+/-! ## `ExtendsTo`
+
+`cc.ExtendsTo cc'` is what every operation but `addConst` guarantees: `cc'` has everything that `cc`
+has, and its new nodes are applications (the one that `addConst` adds isn't).
+
+It's used to keep what we know about `cc` after any sequence of these operations. Each operation is
+proved once to extend `cc`, and each fact is proved once to still hold after that.
+Example: `WF.with_cc`, for the invariant of `TermCC`. -/
+
+/-- `cc'` is `cc` after adding some applications and merging some classes. -/
+structure ExtendsTo (cc cc' : CC) : Prop where
+  size_le : cc.size ≤ cc'.size
+  app_iff : ∀ {f a n}, n < cc.size → (cc'.App f a n ↔ cc.App f a n)
+  equiv : ∀ {x y}, cc.Equiv x y → cc'.Equiv x y
+  /-- The new nodes are applications. -/
+  app_new : ∀ {n}, cc.size ≤ n → n < cc'.size → ∃ f a, cc'.App f a n
+
+namespace ExtendsTo
+
+variable {cc' cc'' : CC}
+
+theorem refl : ExtendsTo cc cc :=
+  ⟨Nat.le_refl _, fun _ => .rfl, id, fun h h' => absurd h' (Nat.not_lt.2 h)⟩
+
+theorem app (h : ExtendsTo cc cc') (h' : cc.App f a n) : cc'.App f a n :=
+  (h.app_iff (CC.app_lt h').2.2).2 h'
+
+theorem trans (h : ExtendsTo cc cc') (h' : ExtendsTo cc' cc'') : ExtendsTo cc cc'' where
+  size_le := Nat.le_trans h.size_le h'.size_le
+  app_iff hn := (h'.app_iff (Nat.lt_of_lt_of_le hn h.size_le)).trans (h.app_iff hn)
+  equiv := h'.equiv ∘ h.equiv
+  app_new {n} hn hn' := by
+    by_cases hc : n < cc'.size
+    · have ⟨f, a, h⟩ := h.app_new hn hc
+      exact ⟨f, a, h'.app h⟩
+    · exact h'.app_new (Nat.not_lt.1 hc) hn'
+
+theorem addApp (hf : f < cc.size) (ha : a < cc.size) : ExtendsTo cc (cc.addApp f a hf ha).1 where
+  size_le := by grind
+  app_iff hn := by
+    rw [CC.app_addApp hf ha]
+    exact ⟨fun h => h.resolve_right fun h => Nat.ne_of_lt hn h.1, .inl⟩
+  equiv := (CC.equiv_addApp hf ha).2
+  app_new {n} hn hn' :=
+    ⟨f, a, (CC.app_addApp hf ha).2 (.inr (by grind))⟩
+
+theorem addApp! : ExtendsTo cc (cc.addApp! f a).1 := by
+  unfold CC.addApp!
+  split
+  · exact addApp ..
+  · exact refl
+
+theorem addApps {args : List Nat} (hf : f < cc.size) (hargs : ∀ a ∈ args, a < cc.size) :
+    ExtendsTo cc (cc.addApps f args hf hargs).1 := by
+  induction args generalizing cc f with
+  | nil => exact refl
+  | cons a args ih => exact (addApp hf (hargs a (.head _))).trans (ih ..)
+
+theorem merge (hi : i < cc.size) (hj : j < cc.size) : ExtendsTo cc (cc.merge i j hi hj).1 where
+  size_le := by grind
+  app_iff _ := CC.app_merge hi hj
+  equiv h := (CC.equiv_merge hi hj).2 (.rel (.inl h))
+  app_new hn hn' := absurd hn' (by grind)
+
+theorem merge! : ExtendsTo cc (cc.merge! i j).1 := by
+  unfold CC.merge!
+  split
+  · exact merge ..
+  · exact refl
+
+theorem find (hi : i < cc.size) : ExtendsTo cc (cc.find i hi).1 where
+  size_le := by grind
+  app_iff _ := CC.app_find hi
+  equiv := (CC.equiv_find hi).2
+  app_new hn hn' := absurd hn' (by grind)
+
+theorem same (hi : i < cc.size) (hj : j < cc.size) : ExtendsTo cc (cc.same i j hi hj).1 where
+  size_le := by grind
+  app_iff _ := CC.app_same hi hj
+  equiv := (CC.equiv_same hi hj).2
+  app_new hn hn' := absurd hn' (by grind)
+
+end ExtendsTo
 
 end LeanCongruenceClosure.CC

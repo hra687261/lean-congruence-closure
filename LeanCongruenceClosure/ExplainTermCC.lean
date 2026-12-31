@@ -171,14 +171,18 @@ theorem addApp!_spec (wf : s.WF) (hf : f < s.cc.cc.size) (ha : a < s.cc.cc.size)
       LeanUnionFind.UF.rep_outside (Nat.not_lt.1 hx)
     have in' {x} (hx : x < s.cc.cc.size) : s.cc.cc.uf.rep x < s.cc.cc.size :=
       LeanUnionFind.UF.rep_lt hx
-    refine ⟨⟨wf.with_cc ?_ ?_ ?_, ?_⟩, ⟨?_, fun _ _ => id, fun _ _ _ h => app.2 (.inl h), ?_⟩,
-      app.2 (.inr ⟨rfl, rfl, rfl⟩), rfl, fun _ _ _ h => (app.1 h).imp_right fun h => ⟨h.1, h.2.1⟩,
-      fun _ => old, fun m val hv => ?_⟩
-    · simp only [terms]; omega
-    · exact fun g b n hn => app.trans (or_iff_left fun h => Nat.ne_of_lt hn h.2.2)
-    · intro n hn hn'
-      simp only [terms] at hn hn'
-      exact ⟨f, a, app.2 (.inr ⟨rfl, rfl, by omega⟩)⟩
+    have ext : s.terms.cc.ExtendsTo cc.cc := by
+      refine ⟨by simp only [terms]; omega, fun hn => app.trans (or_iff_left fun h =>
+        Nat.ne_of_lt hn h.2.2), fun {x y} h => ?_, fun {n} hn hn' =>
+          ⟨f, a, app.2 (.inr ⟨rfl, rfl, by simp only [terms] at hn; omega⟩)⟩⟩
+      simp only [terms, CC.Equiv, LeanUnionFind.UF.Equiv] at h ⊢
+      by_cases hx : x < s.cc.cc.size <;> by_cases hy : y < s.cc.cc.size
+      · rw [old hx, old hy, h]
+      · have := in' hx; have := out hy; omega
+      · have := in' hy; have := out hx; omega
+      · rw [out hx, out hy] at h; rw [h]
+    refine ⟨⟨wf.with_cc ext, ?_⟩, ext.le, app.2 (.inr ⟨rfl, rfl, rfl⟩), rfl,
+      fun _ _ _ h => (app.1 h).imp_right fun h => ⟨h.1, h.2.1⟩, fun _ => old, fun m val hv => ?_⟩
     · intro g b n
       have none n : ¬ s.cc.cc.App f a n := fun h' => by simp [(wf.apps f a n).2 h'] at h
       have := wf.apps g b n
@@ -189,14 +193,6 @@ theorem addApp!_spec (wf : s.WF) (hf : f < s.cc.cc.size) (ha : a < s.cc.cc.size)
         simp only [Option.some.injEq, true_and, none n, false_or]
         exact eq_comm
       · grind
-    · simp only [terms]; omega
-    · intro x y h
-      simp only [terms, CC.Equiv, LeanUnionFind.UF.Equiv] at h ⊢
-      by_cases hx : x < s.cc.cc.size <;> by_cases hy : y < s.cc.cc.size
-      · rw [old hx, old hy, h]
-      · have := in' hx; have := out hy; omega
-      · have := in' hy; have := out hx; omega
-      · rw [out hx, out hy] at h; rw [h]
     · have lt {g b n} (h : s.cc.cc.App g b n) := CC.app_lt h
       refine ⟨fun x => if x = s.cc.cc.size then m.app (val f) (val a) else val x, ⟨?_, ?_, ?_⟩,
         fun x hx => ite_eq_right (Nat.ne_of_lt hx)⟩
@@ -353,18 +349,13 @@ theorem merge_spec (wf : s.WF) : MergeSpec s t u label (s.merge t u label) := by
   replace hj : j < s₂.cc.cc.size := hj
   rw [ExplainCC.merge!_eq hi hj]
   have cc := ExplainCC.merge_cc (label := label) hi hj
-  have size : (s₂.cc.merge i j label hi hj).1.cc.size = s₂.cc.cc.size := by
-    rw [cc, CC.merge_size]
   have app {f a n} : (s₂.cc.merge i j label hi hj).1.cc.App f a n ↔ s₂.cc.cc.App f a n := by
     rw [cc]; exact CC.app_merge hi hj
-  have equiv {x y} (h : s₂.cc.cc.Equiv x y) : (s₂.cc.merge i j label hi hj).1.cc.Equiv x y := by
-    rw [cc]; exact (CC.equiv_merge hi hj).2 (.rel (.inl h))
   have hij : (s₂.cc.merge i j label hi hj).1.cc.Equiv i j := by
     rw [cc]; exact (CC.equiv_merge hi hj).2 (.rel (.inr ⟨rfl, rfl⟩))
-  have le : TermCC.Le s₂.terms { s₂ with cc := (s₂.cc.merge i j label hi hj).1 }.terms :=
-    ⟨Nat.le_of_eq size.symm, fun _ _ => id, fun _ _ _ => app.2, fun _ _ => equiv⟩
-  have wf₃ := wf₂.with_cc le.size (fun _ _ _ _ => app)
-    fun n hn hn' => absurd (size ▸ hn') (Nat.not_lt.2 hn)
+  have ext : s₂.terms.cc.ExtendsTo (s₂.cc.merge i j label hi hj).1.cc := cc ▸ .merge hi hj
+  have le : TermCC.Le s₂.terms { s₂ with cc := (s₂.cc.merge i j label hi hj).1 }.terms := ext.le
+  have wf₃ := wf₂.with_cc ext
   refine ⟨⟨wf₃, fun f a n => (wf₂.apps f a n).trans app.symm⟩,
     ⟨wf₃.valid, hs.trans le, ⟨j, (ht.mono le).denotes.equiv hij, (hu.mono le).denotes⟩, ?_⟩, ?_⟩
   · intro M m val heq h

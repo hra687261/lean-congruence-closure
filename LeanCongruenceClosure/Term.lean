@@ -110,6 +110,10 @@ theorem Le.trans (h : Le s s') (h' : Le s' s'') : Le s s'' :=
   ⟨Nat.le_trans h.size h'.size, fun _ _ h₁ => h'.consts _ _ (h.consts _ _ h₁),
     fun _ _ _ h₁ => h'.app _ _ _ (h.app _ _ _ h₁), fun _ _ h₁ => h'.equiv _ _ (h.equiv _ _ h₁)⟩
 
+theorem _root_.LeanCongruenceClosure.CC.ExtendsTo.le {cc : CC} (h : s.cc.ExtendsTo cc) :
+    Le s { s with cc } :=
+  ⟨h.size_le, fun _ _ => id, fun _ _ _ => h.app, fun _ _ => h.equiv⟩
+
 theorem Denotes.mono (h : Le s s') : ∀ {t n}, s.Denotes t n → s'.Denotes t n
   | .const _, _, ⟨m, h₁, h₂⟩ => ⟨m, h.consts _ _ h₁, h.equiv _ _ h₂⟩
   | .app _ _, _, ⟨g, b, m, h₁, h₂, h₃, h₄⟩ =>
@@ -197,16 +201,14 @@ theorem model_eval : ∀ {t : Term α} {n}, s.Denotes t n → s.model.eval t = s
     simp only [model, h, dite_true]
     exact congrArg some ((CC.equiv_congr h₅ h₁ h₆ h₇).trans h₄)
 
-/-- `WF` still holds after operations on `cc`, if they only add applications. -/
-theorem WF.with_cc (wf : s.WF) {cc : CC} (size : s.cc.size ≤ cc.size)
-    (app : ∀ f a n, n < s.cc.size → (cc.App f a n ↔ s.cc.App f a n))
-    (new : ∀ n, s.cc.size ≤ n → n < cc.size → ∃ f a, cc.App f a n) : WF { s with cc } where
-  valid c n h := Nat.lt_of_lt_of_le (wf.valid c n h) size
+/-- `WF` still holds after any operation on `cc` but `addConst`. -/
+theorem WF.with_cc (wf : s.WF) {cc : CC} (h : s.cc.ExtendsTo cc) : WF { s with cc } where
+  valid c n hc := Nat.lt_of_lt_of_le (wf.valid c n hc) h.size_le
   node n hn := by
-    by_cases h : n < s.cc.size
-    · exact (wf.node n h).imp_right fun ⟨f, a, h'⟩ => ⟨f, a, (app f a n h).2 h'⟩
-    · exact .inr (new n (Nat.not_lt.1 h) hn)
-  not_app c n h f a h' := wf.not_app c n h f a ((app f a n (wf.valid c n h)).1 h')
+    by_cases hn' : n < s.cc.size
+    · exact (wf.node n hn').imp_right fun ⟨f, a, app⟩ => ⟨f, a, h.app app⟩
+    · exact .inr (h.app_new (Nat.not_lt.1 hn') hn)
+  not_app c n hc f a app := wf.not_app c n hc f a ((h.app_iff (wf.valid c n hc)).1 app)
   inj := wf.inj
 
 /-- What `merge` guarantees: `s'` is `s` after merging `t` and `u`. -/
@@ -302,28 +304,10 @@ theorem WF.add {t : Term α} : ∀ {s : TermCC α}, s.WF → (s.add t).1.WF := b
     · exact wf
     · exact wf.addConst ‹_›
   | app f a ihf iha =>
-    intro s wf
-    have wf := iha (ihf wf)
-    simp only [TermCC.add, CC.addApp!]
-    split
-    · rename_i h
-      refine wf.with_cc (by grind) (fun g b n hn => ?_) fun n hn hn' => ?_
-      · exact (CC.app_addApp h.1 h.2).trans (or_iff_left fun h => Nat.ne_of_lt hn h.1)
-      · rw [CC.addApp_size h.1 h.2] at hn'
-        split at hn'
-        · have e : n = _ := Nat.le_antisymm (Nat.le_of_lt_succ hn') hn
-          exact ⟨_, _, (CC.app_addApp h.1 h.2).2 (.inr ⟨e, by rw [e]; assumption, rfl, rfl⟩)⟩
-        · exact absurd hn' (Nat.not_lt.2 hn)
-    · exact wf
+    exact fun wf => (iha (ihf wf)).with_cc .addApp!
 
-theorem WF.merge (wf : s.WF) : (s.merge t u).WF := by
-  have wf := (wf.add (t := t)).add (t := u)
-  simp only [TermCC.merge, CC.merge!]
-  split
-  · rename_i h
-    exact wf.with_cc (by grind) (fun _ _ _ _ => CC.app_merge h.1 h.2)
-      fun n hn hn' => absurd hn' (by grind)
-  · exact wf
+theorem WF.merge (wf : s.WF) : (s.merge t u).WF :=
+  (wf.add.add).with_cc .merge!
 
 theorem add_spec {t : Term α} : ∀ {s : TermCC α}, s.Valid →
     AddSpec s t (s.add t).1 (s.add t).2 := by
@@ -361,9 +345,7 @@ theorem add_spec {t : Term α} : ∀ {s : TermCC α}, s.Valid →
     have hi : i < s₂.cc.size := Nat.lt_of_lt_of_le h₁.lt h₂.le.size
     have hj := h₂.lt
     simp only [CC.addApp!_eq hi hj]
-    have le : Le s₂ { s₂ with cc := (s₂.cc.addApp i j hi hj).1 } :=
-      ⟨by grind, by simp, fun _ _ _ h => (CC.app_addApp hi hj).2 (.inl h),
-        fun _ _ => (CC.equiv_addApp hi hj).2⟩
+    have le : Le s₂ { s₂ with cc := (s₂.cc.addApp i j hi hj).1 } := (CC.ExtendsTo.addApp hi hj).le
     have ⟨g, b, app, hg, hb⟩ := CC.app_addApp_new hi hj
     refine ⟨fun c n h => Nat.lt_of_lt_of_le (h₂.valid c n h) le.size, (CC.app_lt app).2.2,
       h₁.le.trans (h₂.le.trans le), ⟨g, b, _, app, ?_, ?_, rfl⟩, fun c n h => ?_,
@@ -404,9 +386,7 @@ theorem merge_spec (hs : s.Valid) : MergeSpec s t u (s.merge t u) := by
   have hj := h₂.lt
   have ht := h₁.denotes.mono h₂.le
   simp only [CC.merge!_eq hi hj]
-  have le : Le s₂ { s₂ with cc := (s₂.cc.merge i j hi hj).1 } :=
-    ⟨by grind, by simp, fun _ _ _ => (CC.app_merge hi hj).2,
-      fun _ _ h => (CC.equiv_merge hi hj).2 (.rel (.inl h))⟩
+  have le : Le s₂ { s₂ with cc := (s₂.cc.merge i j hi hj).1 } := (CC.ExtendsTo.merge hi hj).le
   refine ⟨fun c n h => Nat.lt_of_lt_of_le (h₂.valid c n h) le.size, h₁.le.trans (h₂.le.trans le),
     ⟨j, (ht.mono le).equiv ((CC.equiv_merge hi hj).2 (.rel (.inr ⟨rfl, rfl⟩))),
       h₂.denotes.mono le⟩, fun m val heq h => ?_⟩
